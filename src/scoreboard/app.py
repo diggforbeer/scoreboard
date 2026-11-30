@@ -85,6 +85,7 @@ from .hockey.models import (
     Situation,
     StandingsRow,
     Star,
+    Streak,
     TeamLeaders,
     conference_standings,
     division_standings,
@@ -2602,11 +2603,27 @@ class ScoreboardApp:
             return None
         return Scene("leaders", leaders=leaders)
 
-    def _countdown_or_preview(self, upcoming: Game) -> Scene:
+    def _countdown_or_preview(self, upcoming: Game, *, allow_fetch: bool = True) -> Scene:
         cfg = self._hockey_cfg()
+        streak = self._favourite_streak(upcoming, allow_fetch=allow_fetch)
         if upcoming.seconds_until_start(self.clock()) <= cfg.countdown_hours * 3600:
-            return Scene("countdown", upcoming)
-        return Scene("preview", upcoming)
+            return Scene("countdown", upcoming, streak=streak)
+        return Scene("preview", upcoming, streak=streak)
+
+    def _favourite_streak(self, game: Game, *, allow_fetch: bool = True) -> Streak | None:
+        """The favourite's win/loss streak for its own game's countdown/preview (#333).
+
+        None for a followed team's game that isn't the favourite's, before standings have
+        loaded, or when the streak is too short to mention. Reads the cached standings
+        (the same hourly fetch the standings screens use), so it adds no polling of its own
+        beyond that one request.
+        """
+        favourite = self._hockey_cfg().favourite_team
+        if not favourite or favourite not in (game.away.abbrev, game.home.abbrev):
+            return None
+        rows = self._refresh_standings(allow_fetch=allow_fetch)
+        row = next((r for r in rows or () if r.abbrev == favourite), None)
+        return row.streak if row is not None else None
 
     def _default_rotation(self) -> list[RotationEntry]:
         """The implicit rotation list, derived from the older discrete settings (#150).
@@ -2671,7 +2688,9 @@ class ScoreboardApp:
         allow_fetch: bool = True,
     ) -> Scene | None:
         if screen == "countdown_preview":
-            return self._countdown_or_preview(upcoming) if upcoming is not None else None
+            if upcoming is None:
+                return None
+            return self._countdown_or_preview(upcoming, allow_fetch=allow_fetch)
         if screen == "standings":
             return standings
         if screen == "clock":
@@ -3976,9 +3995,9 @@ class ScoreboardApp:
         elif scene.kind == "blowout":  # not documented on purpose, see blowout.py
             r.draw_blowout(self.canvas, scene.game, favourite)
         elif scene.kind == "countdown":
-            r.draw_countdown(self.canvas, scene.game, self.clock())
+            r.draw_countdown(self.canvas, scene.game, self.clock(), scene.streak)
         elif scene.kind == "preview":
-            r.draw_preview(self.canvas, scene.game, self.clock())
+            r.draw_preview(self.canvas, scene.game, self.clock(), scene.streak)
         elif scene.kind == "conference_leaders":
             r.draw_conference_leaders(
                 self.canvas, scene.standings, favourite, scene.scroll_px, scene.playoff_cut

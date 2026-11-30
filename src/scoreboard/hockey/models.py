@@ -924,6 +924,24 @@ class Game:
         return (rank, self.start_utc)
 
 
+#: Fewest games in a row worth a tag (#333). Chosen from every team's 2021-22 to 2025-26
+#: schedules: 3+ is on screen before about 1 in 7 games for a win streak and 1 in 15 for a loss
+#: streak; 4 would be rare, 2 constant.
+STREAK_MIN_GAMES = 3
+
+
+@dataclass(frozen=True, slots=True)
+class Streak:
+    """A run of wins (``W``) or regulation losses (``L``), as ``standings`` reports it (#333)."""
+
+    code: str
+    count: int
+
+    @property
+    def label(self) -> str:
+        return f"{self.code}{self.count}"
+
+
 @dataclass(frozen=True, slots=True)
 class StandingsRow:
     """One team's line from ``standings/{date}``.
@@ -946,6 +964,10 @@ class StandingsRow:
     wins: int
     losses: int
     ot_losses: int
+    #: ``streakCode`` (``W`` / ``L`` regulation loss / ``OT`` extra-time loss) and
+    #: ``streakCount`` (#333). Defaults keep positional constructions working.
+    streak_code: str = ""
+    streak_count: int = 0
 
     @classmethod
     def from_api(cls, raw: dict[str, Any]) -> StandingsRow:
@@ -962,7 +984,16 @@ class StandingsRow:
             wins=int(raw.get("wins") or 0),
             losses=int(raw.get("losses") or 0),
             ot_losses=int(raw.get("otLosses") or 0),
+            streak_code=str(raw.get("streakCode") or "").upper(),
+            streak_count=int(raw.get("streakCount") or 0),
         )
+
+    @property
+    def streak(self) -> Streak | None:
+        """The team's win or loss streak once it is long enough to mention (#333)."""
+        if self.streak_code in ("W", "L") and self.streak_count >= STREAK_MIN_GAMES:
+            return Streak(self.streak_code, self.streak_count)
+        return None
 
     @property
     def in_playoff_position(self) -> bool:

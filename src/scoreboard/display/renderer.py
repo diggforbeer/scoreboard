@@ -26,6 +26,7 @@ from ..hockey.models import (
     ShotMap,
     StandingsRow,
     Star,
+    Streak,
     TeamLeaders,
 )
 from ..important_dates import DateView, countdown_text, years_text
@@ -56,6 +57,9 @@ GOAL_TEAM_BASELINE = 19
 
 
 class Renderer:
+    #: Blank columns kept either side of the streak tag where it breaks the rule (#333).
+    STREAK_GAP = 2
+
     def __init__(
         self,
         graphics: Any,
@@ -746,13 +750,21 @@ class Renderer:
             name = surname
         return cls._fit_text(font, name, max_width)
 
-    def draw_preview(self, canvas: Any, game: Game, now: datetime) -> None:
+    def draw_preview(
+        self, canvas: Any, game: Game, now: datetime, streak: Streak | None = None
+    ) -> None:
         """The favourite's next game: who, which day, what time."""
         self._draw_upcoming(
-            canvas, game, top=game.day_label(now, self.tz), bottom=game.start_label(self.tz)
+            canvas,
+            game,
+            top=game.day_label(now, self.tz),
+            bottom=game.start_label(self.tz),
+            streak=streak,
         )
 
-    def draw_countdown(self, canvas: Any, game: Game, now: datetime) -> None:
+    def draw_countdown(
+        self, canvas: Any, game: Game, now: datetime, streak: Streak | None = None
+    ) -> None:
         """Same frame as the preview, but the clock is running."""
         self._draw_upcoming(
             canvas,
@@ -760,7 +772,31 @@ class Renderer:
             top=game.start_label(self.tz),
             bottom=game.countdown_label(now),
             bottom_color=ACCENT,
+            streak=streak,
         )
+
+    def _rule_with_streak(
+        self, canvas: Any, x0: int, x1: int, y: int, streak: Streak | None
+    ) -> None:
+        """The divider rule, with the favourite's streak set into a gap in it (#333).
+
+        ``W4`` in green or ``L3`` in red, in the tiny face, centred in the rule so it needs
+        no room beside the lines above and below (the countdown text already fills its
+        line at 128px). The tag sits on rows 16-21 around the rule's row, clear of both
+        lines. Dropped, leaving the plain rule, when it won't fit between ``x0`` and ``x1``.
+        """
+        font = self.fonts.tiny
+        if streak is None or text_width(font, streak.label) + 2 * (self.STREAK_GAP + 4) > (
+            x1 - x0 + 1
+        ):
+            self.hline(canvas, x0, x1, y, DIM)
+            return
+        width = text_width(font, streak.label)
+        left = (x0 + x1 + 1) // 2 - width // 2
+        self.hline(canvas, x0, left - self.STREAK_GAP - 1, y, DIM)
+        self.hline(canvas, left + width + self.STREAK_GAP, x1, y, DIM)
+        color = LIVE if streak.code == "W" else LOSS
+        self.text(canvas, font, left, y + 3, color, streak.label)
 
     def _draw_upcoming(
         self,
@@ -769,6 +805,7 @@ class Renderer:
         top: str,
         bottom: str,
         bottom_color: tuple[int, int, int] = WHITE,
+        streak: Streak | None = None,
     ) -> None:
         canvas.Clear()
         rule_y = 19
@@ -783,7 +820,7 @@ class Renderer:
             left, right = self._draw_logos(canvas, away, home)
             centre = (left + right) // 2
             self.text_center(canvas, self.fonts.medium, centre, top_baseline, WHITE, top)
-            self.hline(canvas, left + 3, right - 4, rule_y, DIM)
+            self._rule_with_streak(canvas, left + 3, right - 4, rule_y, streak)
             self.text_center(
                 canvas, self.fonts.small, centre, bottom_baseline, bottom_color, bottom
             )
@@ -792,7 +829,7 @@ class Renderer:
         # No artwork: the matchup itself becomes the top line, and the day
         # joins the bottom line when the two fit side by side.
         self._draw_matchup(canvas, game, top_baseline + 1)
-        self.hline(canvas, 0, self.width - 1, rule_y, DIM)
+        self._rule_with_streak(canvas, 0, self.width - 1, rule_y, streak)
         combined = f"{top} {bottom}"
         fits = text_width(self.fonts.small, combined) <= self.width - 4
         self.text_center(
