@@ -212,6 +212,8 @@ def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
     )
     goal = _game(7, away, home, "LIVE", now, away_score=1, home_score=3, period=2, clock="06:40")
     final = _game(8, away, home, "OFF", now, away_score=2, home_score=4, period=3)
+    # The streaker's finals, each its own game so the step before it isn't the same scene.
+    won = _game(21, away, home, "OFF", now, away_score=3, home_score=5, period=3)
     lost = _game(20, away, home, "OFF", now, away_score=4, home_score=2, period=3)
     shootout = _game(
         9, other_away, other_home, "OFF", now, away_score=3, home_score=2, period=5, ot="SO"
@@ -336,7 +338,7 @@ def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
             {"animate_penalty": True},
         ),
         ("game_final", Scene("game", final), {}),
-        ("streaker_happy", Scene("game", final), {"streaker": "happy"}),
+        ("streaker_happy", Scene("game", won), {"streaker": "happy"}),
         ("streaker_mopey", Scene("game", lost), {"streaker": "mopey"}),
         ("game_final_text", Scene("game", final), {"use_logos": False}),
         ("three_stars", Scene("three_stars", final, stars=stars), {}),

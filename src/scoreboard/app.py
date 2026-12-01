@@ -261,6 +261,13 @@ FOOTBALL_GAME_SCENES = frozenset(
 )
 
 
+def demo_step_seconds(step: DemoStep, panel_width: int) -> float:
+    """How long a demo step stays up: ``DEMO_SCENE_SECONDS``, or a streaker's whole lap."""
+    if step.streaker:
+        return max(DEMO_SCENE_SECONDS, lap_seconds(step.streaker, panel_width) + 0.5)
+    return DEMO_SCENE_SECONDS
+
+
 class ScoreboardApp:
     def __init__(
         self,
@@ -937,11 +944,7 @@ class ScoreboardApp:
         return None
 
     def _demo_step_seconds(self, step: DemoStep) -> float:
-        """How long a demo step stays up: ``DEMO_SCENE_SECONDS``, or a streaker's whole lap."""
-        if step.streaker:
-            lap = lap_seconds(step.streaker, self.renderer.width) + 0.5
-            return max(DEMO_SCENE_SECONDS, lap)
-        return DEMO_SCENE_SECONDS
+        return demo_step_seconds(step, self.renderer.width)
 
     def _play_animated_demo_step(self, scene: Scene, seconds: float = DEMO_SCENE_SECONDS) -> None:
         """Redraw every frame for ``seconds``, so the fly-by actually moves."""

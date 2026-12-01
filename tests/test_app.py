@@ -27,6 +27,7 @@ from scoreboard.app import (
     STALE_AFTER_SECONDS,
     Scene,
     ScoreboardApp,
+    demo_step_seconds,
 )
 from scoreboard.button import Button
 from scoreboard.config import Settings
@@ -1819,8 +1820,13 @@ def run_demo_for_frames(app: ScoreboardApp, src: FakeClockSource, frames: int) -
 
 def demo_ticks(steps: list, passes: int = 1) -> int:
     """Frames a whole pass takes: scrolling steps run longer than DEMO_SCENE_SECONDS."""
-    seconds = sum(s.scroll_seconds or DEMO_SCENE_SECONDS for s in steps)
+    seconds = sum(step_seconds(s) for s in steps)
     return passes * round(seconds / FRAME_INTERVAL)
+
+
+def step_seconds(step) -> float:
+    """How long one demo step stays up: a scroll's length, a streaker's whole lap, else 4s."""
+    return step.scroll_seconds or demo_step_seconds(step, 128)
 
 
 def first_draw_per_step(calls: list[tuple], steps: list) -> list[tuple]:
@@ -1831,7 +1837,7 @@ def first_draw_per_step(calls: list[tuple], steps: list) -> list[tuple]:
             firsts.append(call)
             continue
         last = steps[(len(firsts) - 1) % len(steps)]
-        if call[2] >= firsts[-1][2] + (last.scroll_seconds or DEMO_SCENE_SECONDS):
+        if call[2] >= firsts[-1][2] + step_seconds(last):
             firsts.append(call)
     return firsts
 
