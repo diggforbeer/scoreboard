@@ -49,6 +49,7 @@ from scoreboard.display.ascii import AsciiCanvas  # noqa: E402
 from scoreboard.display.logos import LogoLibrary  # noqa: E402
 from scoreboard.display.matrix import Backend  # noqa: E402
 from scoreboard.display.mirror import Frame  # noqa: E402
+from scoreboard.display.streaker import lap_seconds  # noqa: E402
 from scoreboard.display.teams import TEAM_COLORS, team_color  # noqa: E402
 
 DEFAULT_OUT = REPO_ROOT / "docs" / "screens"
@@ -147,6 +148,11 @@ def capture(app: ScoreboardApp, step) -> Frame:
     app._start_demo_shootout(step)
     app._start_demo_goal(step)
     app._start_demo_penalty(step)
+    app._start_demo_streaker(step)
+    streaker_still = lap_seconds(step.streaker, app.renderer.width) / 2 if step.streaker else 0.0
+    # Half way across the panel, where he reads best. Given back below: the shared clock also
+    # times the later holiday and shootout steps.
+    app._now[0] += streaker_still
     if step.animate_penalty:
         app._now[0] += PENALTY_STILL_SECONDS
     if step.animate_goal:
@@ -160,6 +166,7 @@ def capture(app: ScoreboardApp, step) -> Frame:
     # Mid-animation frames are held back from snapshots, which is right for
     # the live view but not for a still of an animated screen.
     app._overlay_animating = app._shootout_animating = app._scroll_animating = False
+    app._streaker_animating = False
     app._goal_building = app._penalty_building = False
     if scene.animating:  # a still of a football play scene: not held back as mid-animation
         scene = dataclasses.replace(scene, animating=False)
@@ -167,6 +174,7 @@ def capture(app: ScoreboardApp, step) -> Frame:
     before = app.mirror.latest()
     app.draw_scene(scene)
     frame = app.mirror.latest()
+    app._now[0] -= streaker_still
     if step.animate_penalty:
         # Give the time back: the shared clock also times the later holiday steps.
         app._now[0] -= PENALTY_STILL_SECONDS

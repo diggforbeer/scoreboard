@@ -854,6 +854,24 @@ class Game:
         target = abbrev.strip().upper()
         return bool(target) and target in (self.away.abbrev, self.home.abbrev)
 
+    def result_for(self, abbrev: str) -> str | None:
+        """``W``, ``L`` (lost in regulation) or ``OT`` (lost in overtime or a shootout) for
+        ``abbrev`` in a finished game, as ``standings``' streak codes have it (#333); None for
+        a game that isn't final, doesn't involve the team or is level."""
+        if not self.is_final or not self.involves(abbrev):
+            return None
+        mine, theirs = (
+            (self.home, self.away)
+            if self.home.abbrev == abbrev.strip().upper()
+            else (self.away, self.home)
+        )
+        if mine.score > theirs.score:
+            return "W"
+        if mine.score < theirs.score:
+            extra = self.period_type in ("OT", "SO") or self.period > self.max_regulation_periods
+            return "OT" if extra else "L"
+        return None
+
     # -- display helpers -------------------------------------------------
 
     def period_label(self) -> str:
@@ -930,6 +948,13 @@ class Game:
 STREAK_MIN_GAMES = 3
 
 
+#: A win that takes the favourite's winning streak to this many earns the happy streaker's
+#: victory lap, and a loss that takes its losing streak to the tag's floor the mopey one's
+#: (#333, the owner's call: 5 wins, 3 losses). About 3 laps of each per team per season.
+STREAKER_WIN_GAMES = 5
+STREAKER_LOSS_GAMES = STREAK_MIN_GAMES
+
+
 @dataclass(frozen=True, slots=True)
 class Streak:
     """A run of wins (``W``) or regulation losses (``L``), as ``standings`` reports it (#333)."""
@@ -940,6 +965,25 @@ class Streak:
     @property
     def label(self) -> str:
         return f"{self.code}{self.count}"
+
+
+def streak_after(code: str, count: int, result: str) -> tuple[str, int]:
+    """The streak after one more game, ``result`` being ``W``, ``L`` or ``OT``.
+
+    The NHL's own rule, seen in ``standings``' ``streakCode``: a streak runs while the same
+    code repeats, so an overtime loss ends a winning streak *and* a regulation-loss streak
+    and starts a streak of its own (``OT``).
+    """
+    return (result, count + 1) if code == result else (result, 1)
+
+
+def streaker_for(code: str, count: int) -> str | None:
+    """Which streaker a streak earns the board: ``happy``, ``mopey`` or None (#333)."""
+    if code == "W" and count >= STREAKER_WIN_GAMES:
+        return "happy"
+    if code == "L" and count >= STREAKER_LOSS_GAMES:
+        return "mopey"
+    return None
 
 
 @dataclass(frozen=True, slots=True)

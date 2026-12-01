@@ -25,7 +25,7 @@ which one shows; `ScoreboardApp.draw_scene()` hands it to a `Renderer.draw_*`
 method.
 
 - [How a screen gets chosen](#how-a-screen-gets-chosen)
-- [Game screens](#game-screens): `game`, `goal`, `goal_detail`, `penalty`, `three_stars`, `intermission`, shootout, `scores`
+- [Game screens](#game-screens): `game`, `goal`, `goal_detail`, `penalty`, `three_stars`, the streaker, `intermission`, shootout, `scores`
 - [Before a game](#before-a-game): `preview`, `countdown`, `matchup`, `matchup_meetings`
 - [Between games](#between-games): `standings`, `conference_leaders`, `division`, `wildcard`, `leaders`, `clock`, `christmas_tree`, `thanksgiving`, `dates`, `stocks`
 - [Setup and status screens](#setup-and-status-screens): `address`, `ap_setup`, `wifi_join`, `connecting`, `no_data`, `no_games`
@@ -163,6 +163,29 @@ per star (rank, name in that player's team colour, one per-game stat: `2G`,
 The stars can come from either team. A game already final at startup doesn't
 show it, and a goalie's line has no stat. A name that doesn't fit shortens to
 the surname, then truncates.
+
+### The streaker: a victory lap, and a mopey one
+
+![The happy streaker](docs/screens/streaker_happy.png)
+![The mopey streaker](docs/screens/streaker_mopey.png)
+
+Right after a game the favourite played goes final, if the result makes a streak: a little
+person in the favourite's jersey (its primary colour, with a stripe in its secondary) and
+nothing below the hem runs across the bottom of the panel. A win that makes it **5 or more in
+a row** sends the happy one, who sprints arms-up in about three and a half seconds. A
+regulation loss that makes **3 or more in a row** sends the mopey one, who trudges across head
+down, in about ten, with a tear. It is an overlay, not a screen: it runs over whatever is up
+once the goal light, the scorer and the three stars have finished (never over those), and gives
+up if it finds no such screen within five minutes of the final.
+
+- **What counts:** the streak the NHL's standings showed going into the game, plus the result,
+  counted the way the standings count it. A shootout win is a win; an overtime or shootout loss
+  ends a winning streak *and* a loss streak and earns neither lap. About three laps of each a
+  season for a typical team.
+- **Only the favourite's game, watched live.** A game already final when the board starts, a
+  preseason or playoff game, or one played before the standings had loaded gets no lap.
+- **No setting.** Nothing to switch off: it is meant to be silly. The same 3-game floor as the
+  streak tag on the countdown and preview screens (above).
 
 ### `intermission`: the game's stats
 
