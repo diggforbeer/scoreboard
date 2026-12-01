@@ -7,7 +7,7 @@
 | src/scoreboard/\_\_init\_\_.py                    |        1 |        0 |    100% |           |
 | src/scoreboard/\_\_main\_\_.py                    |      114 |        5 |     96% |112, 175-177, 200 |
 | src/scoreboard/admin\_server.py                   |     1002 |       63 |     94% |844-845, 850, 1058, 1103-1104, 1111-1112, 1120-1121, 1263, 1269, 1276-1278, 1292-1293, 1378-1379, 1421, 1424, 1427, 1430, 1434, 1437, 1440-1447, 1515, 1537-1539, 1560, 1601, 1684, 2045-2046, 2124-2125, 2147-2166, 2170-2173, 2242, 2273-2275, 2314 |
-| src/scoreboard/app.py                             |     2274 |       79 |     97% |609-610, 684-685, 888-890, 969, 971, 1093, 1303, 1308-1310, 1470-1471, 1490, 1493, 1516-1517, 1810-1811, 2020, 2023, 2034-2035, 2062, 2124, 2190, 2228, 2251, 2273, 2355, 2364, 2383, 2386, 2406, 2409, 2415, 2426, 2429, 2435, 2564, 2574, 2581, 2704, 2781, 2831-2833, 2848-2850, 2895-2897, 2915, 2943, 3045-3047, 3079-3080, 3102-3103, 3161-3162, 3254, 3284, 3525, 3576, 3591-3592, 3598-3599, 3633, 3883, 3891, 4089 |
+| src/scoreboard/app.py                             |     2363 |       80 |     97% |635-636, 710-711, 922-924, 1007, 1009, 1131, 1341, 1346-1348, 1512-1513, 1532, 1535, 1538, 1561-1562, 1855-1856, 2065, 2068, 2079-2080, 2107, 2272, 2338, 2376, 2399, 2421, 2503, 2512, 2531, 2534, 2554, 2557, 2563, 2574, 2577, 2583, 2712, 2722, 2729, 2870, 2947, 2997-2999, 3014-3016, 3061-3063, 3081, 3109, 3211-3213, 3245-3246, 3268-3269, 3327-3328, 3420, 3450, 3691, 3742, 3757-3758, 3764-3765, 3799, 4050, 4058, 4257 |
 | src/scoreboard/april\_fools.py                    |       24 |        2 |     92% |     51-54 |
 | src/scoreboard/audio.py                           |      152 |        1 |     99% |       290 |
 | src/scoreboard/audio\_normalize.py                |      132 |       19 |     86% |87-88, 112, 129, 131-144, 155, 159, 162-164, 166, 174 |
@@ -18,7 +18,7 @@
 | src/scoreboard/college\_picker.py                 |      123 |        2 |     98% |  101, 103 |
 | src/scoreboard/config.py                          |      552 |        6 |     99% |442-443, 445-446, 1169-1170 |
 | src/scoreboard/delay.py                           |       28 |        0 |    100% |           |
-| src/scoreboard/demo.py                            |       83 |        0 |    100% |           |
+| src/scoreboard/demo.py                            |       86 |        0 |    100% |           |
 | src/scoreboard/display/\_\_init\_\_.py            |        0 |        0 |    100% |           |
 | src/scoreboard/display/ascii.py                   |       54 |        0 |    100% |           |
 | src/scoreboard/display/college\_idle.py           |      166 |        1 |     99% |       204 |
@@ -54,9 +54,10 @@
 | src/scoreboard/display/matrix.py                  |       43 |        0 |    100% |           |
 | src/scoreboard/display/mirror.py                  |      148 |        4 |     97% |98, 126, 176, 197 |
 | src/scoreboard/display/penalty.py                 |      118 |        1 |     99% |       126 |
-| src/scoreboard/display/renderer.py                |      923 |        4 |     99% |638, 1190, 1225, 1744 |
+| src/scoreboard/display/renderer.py                |      935 |        4 |     99% |642, 1227, 1262, 1781 |
 | src/scoreboard/display/shotmap.py                 |       86 |        0 |    100% |           |
 | src/scoreboard/display/software.py                |       78 |        4 |     95% |79, 90-91, 124 |
+| src/scoreboard/display/streaker.py                |       35 |        0 |    100% |           |
 | src/scoreboard/display/teams.py                   |       16 |        0 |    100% |           |
 | src/scoreboard/eggs.py                            |       44 |        2 |     95% |   66, 112 |
 | src/scoreboard/engine.py                          |       34 |        2 |     94% |    74, 77 |
@@ -94,19 +95,19 @@
 | src/scoreboard/football/worker.py                 |      170 |        4 |     98% |243-244, 309-310 |
 | src/scoreboard/hockey/\_\_init\_\_.py             |        3 |        0 |    100% |           |
 | src/scoreboard/hockey/api.py                      |      135 |       20 |     85% |128-130, 137-142, 201-203, 211-216, 267-268 |
-| src/scoreboard/hockey/models.py                   |      699 |       11 |     98% |283, 345-346, 438, 445-446, 455, 516-517, 700, 876 |
+| src/scoreboard/hockey/models.py                   |      734 |       11 |     99% |283, 345-346, 438, 445-446, 455, 516-517, 700, 894 |
 | src/scoreboard/hostname.py                        |       69 |        2 |     97% |     86-87 |
 | src/scoreboard/important\_dates.py                |      134 |        3 |     98% |124-125, 151 |
 | src/scoreboard/light\_sensor.py                   |       38 |        0 |    100% |           |
 | src/scoreboard/network.py                         |       11 |        2 |     82% |     25-26 |
 | src/scoreboard/priority.py                        |      152 |        1 |     99% |       128 |
-| src/scoreboard/scene.py                           |       51 |        0 |    100% |           |
+| src/scoreboard/scene.py                           |       52 |        0 |    100% |           |
 | src/scoreboard/setup\_server.py                   |      134 |        1 |     99% |       409 |
 | src/scoreboard/stocks.py                          |      206 |        5 |     98% |104, 221, 309, 337-338 |
 | src/scoreboard/updater.py                         |      287 |       28 |     90% |115-116, 134, 154, 172-176, 180-185, 251-253, 277, 313-318, 322-328, 339, 461, 465 |
 | src/scoreboard/wifi.py                            |      140 |      109 |     22% |73-75, 94-142, 154-165, 169-171, 176-179, 183-185, 193-195, 203-213, 217-224, 228-240, 250-254, 261-265, 276-288, 292-296 |
 | src/scoreboard/wifi\_join.py                      |       86 |        7 |     92% |112-114, 117-118, 201-202 |
-| **TOTAL**                                         | **16560** |  **503** | **97%** |           |
+| **TOTAL**                                         | **16735** |  **504** | **97%** |           |
 
 
 ## Setup coverage badge
