@@ -25,6 +25,7 @@ from .hockey.models import (
     ShotMap,
     StandingsRow,
     Star,
+    Streak,
     TeamLeaders,
 )
 from .important_dates import DateView
@@ -55,6 +56,9 @@ class Scene:
     #: Set only for ``matchup``/``matchup_meetings`` (#168) -- the finished
     #: meetings from the favourite's side, oldest first.
     meetings: tuple[MeetingResult, ...] = ()
+    #: Set only for ``countdown``/``preview`` of the favourite's own game (#333) -- the
+    #: favourite's win/loss streak, when it is long enough to mention.
+    streak: Streak | None = None
     #: Set only for ``leaders`` (#201) -- the favourite's own top players.
     leaders: TeamLeaders | None = None
     #: Set only for ``scores`` (#269) -- one grid page of today's games.

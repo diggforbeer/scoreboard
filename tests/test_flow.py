@@ -973,7 +973,9 @@ def test_draw_dispatches_three_stars_scene(day):
 # --------------------------------------------------------------------------
 
 
-def standings_row(abbrev, seq, points=20, games_played=19, conference="W"):
+def standings_row(
+    abbrev, seq, points=20, games_played=19, conference="W", streak_code="", streak_count=0
+):
     return StandingsRow(
         abbrev=abbrev,
         conference=conference,
@@ -987,6 +989,8 @@ def standings_row(abbrev, seq, points=20, games_played=19, conference="W"):
         wins=8,
         losses=8,
         ot_losses=3,
+        streak_code=streak_code,
+        streak_count=streak_count,
     )
 
 
@@ -2759,3 +2763,79 @@ def test_the_stocks_screen_draws_through_the_renderer(day):
     scene = dataclasses.replace(app._rotation_screen_scene("stocks", None, None), scroll_px=40)
     app.draw_scene(scene)
     assert drawn == [("AAPL", 40)]
+
+
+# --------------------------------------------------------------------------
+# the favourite's streak on its countdown/preview (#333)
+# --------------------------------------------------------------------------
+
+
+def streak_scene(app):
+    """The favourite's screen, once the standings fetch has had a chance to land.
+
+    The standings screen is left out of the rotation, so what's asked about is the preview.
+    """
+    app.settings.scoreboard.show_standings = False
+    app.select_scene()  # the first look starts the fetch
+    app.refresh()
+    return app.select_scene()
+
+
+def test_preview_carries_the_favourites_streak(day):
+    app, _, client = day
+    client.standings_rows = [standings_row(FAV, 6, streak_code="W", streak_count=4)]
+    s = streak_scene(app)
+    assert s.kind == "preview"
+    assert s.streak is not None and s.streak.label == "W4"
+
+
+def test_countdown_carries_a_losing_streak(day):
+    app, clock, client = day
+    client.standings_rows = [standings_row(FAV, 6, streak_code="L", streak_count=3)]
+    tick(app, clock, hours=4, minutes=30)
+    s = streak_scene(app)
+    assert s.kind == "countdown"
+    assert s.streak.label == "L3"
+
+
+@pytest.mark.parametrize(("code", "count"), [("W", 2), ("OT", 4), ("", 0)])
+def test_no_streak_tag_below_the_threshold_or_for_an_ot_run(day, code, count):
+    app, _, client = day
+    client.standings_rows = [standings_row(FAV, 6, streak_code=code, streak_count=count)]
+    assert streak_scene(app).streak is None
+
+
+def test_no_streak_tag_without_standings(day):
+    """A failed or empty standings fetch leaves the screen as it always was."""
+    app, _, client = day
+    client.fail_standings = True
+    assert streak_scene(app).streak is None
+    assert streak_scene(app).kind == "preview"
+
+
+def test_streak_is_the_favourites_alone(day):
+    """A followed team's streak, or the opponent's, never appears on the favourite's screen."""
+    app, _, client = day
+    client.standings_rows = [
+        standings_row(FAV, 6),
+        standings_row("TBL", 4, streak_code="W", streak_count=7),
+    ]
+    assert streak_scene(app).streak is None
+
+
+def test_streak_is_not_added_to_a_followed_teams_own_turn(day):
+    app, _, client = day
+    client.standings_rows = [standings_row("SEA", 3, streak_code="W", streak_count=6)]
+    other = game(11, "SEA", "CGY", PUCK_DROP)
+    app.client.standings_rows = client.standings_rows
+    app.select_scene()
+    app.refresh()
+    assert app._turn_scene(other).streak is None
+
+
+def test_streak_screen_draws(day):
+    app, _, client = day
+    client.standings_rows = [standings_row(FAV, 6, streak_code="W", streak_count=5)]
+    streak_scene(app)
+    app.draw()  # the real dispatch, through Renderer._rule_with_streak
+    assert app.matrix.swaps >= 1

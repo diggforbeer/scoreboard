@@ -254,6 +254,20 @@ down to `IN 00:59`). Same slot as `preview`:
 `countdown_preview` switches between them on `countdown_hours`, so it's not a
 choice.
 
+### The favourite's streak on `preview` and `countdown`
+
+![Preview with a win streak](docs/screens/preview_streak.png)
+![Countdown with a losing streak](docs/screens/countdown_streak.png)
+
+When the favourite has won (`W4`, green) or lost in regulation (`L3`, red) three or more games
+in a row, the tag sits in a gap in the rule between the two lines. The NHL's own standings
+supply it (`streakCode`/`streakCount`, the same hourly fetch the standings screens use), so it
+is the favourite's streak as of the last game the NHL has counted. Nothing is shown below three
+games (about 1 game in 7 on a win streak, 1 in 15 on a loss streak, across the last five
+seasons), for an overtime-loss streak, for a followed team's game that isn't the favourite's, or
+before the standings have loaded; the screen is then exactly as above. A tag that won't fit
+the rule (a single 64px panel with a three-digit streak) is dropped.
+
 ### `matchup`: the season series
 
 ![Matchup](docs/screens/matchup.png)

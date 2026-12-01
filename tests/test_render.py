@@ -57,6 +57,7 @@ from scoreboard.hockey.models import (
     SkaterLine,
     StandingsRow,
     Star,
+    Streak,
     TeamLeaders,
 )
 
@@ -767,6 +768,119 @@ def test_upcoming_text_layout(name, method, now, bottom_color, update_snapshots)
     assert_centered(c, STATUS_TOP, H - 1, "bottom line")
     assert status_color(c) == {bottom_color}
     check_snapshot(f"text_{name}", art, update_snapshots)
+
+
+# --------------------------------------------------------------------------
+# the favourite's streak, set into the rule on preview/countdown (#333)
+# --------------------------------------------------------------------------
+
+STREAK_TOP, STREAK_BOTTOM = RULE_Y - 3, RULE_Y + 2  # rows the tag may use (16-21)
+WIN_STREAK, LOSS_STREAK = Streak("W", 4), Streak("L", 12)
+
+
+def outside_streak_band(c: AsciiCanvas, x0: int = 0, x1: int = W) -> dict:
+    """Every lit pixel except the tag's own band, to prove nothing else moved."""
+    return {
+        xy: rgb
+        for xy, rgb in c.pixels.items()
+        if not (x0 <= xy[0] < x1 and STREAK_TOP <= xy[1] <= STREAK_BOTTOM)
+    }
+
+
+def tag_pixels(c: AsciiCanvas, color: tuple[int, int, int]) -> list[tuple[int, int]]:
+    return [xy for xy, rgb in c.pixels.items() if rgb == color and STREAK_TOP <= xy[1] <= 21]
+
+
+@pytest.mark.parametrize(
+    ("name", "method", "now", "streak", "color"),
+    [
+        (
+            "countdown_streak_win",
+            "draw_countdown",
+            PUCK_DROP - timedelta(hours=1, minutes=29),
+            WIN_STREAK,
+            LIVE,
+        ),
+        (
+            "preview_streak_loss",
+            "draw_preview",
+            PUCK_DROP - timedelta(hours=9),
+            LOSS_STREAK,
+            LOSS,
+        ),
+    ],
+)
+def test_upcoming_streak_logo_layout(
+    synthetic_logos, name, method, now, streak, color, update_snapshots
+):
+    renderer = make_renderer(logos=synthetic_logos)
+    plain = canvas()
+    getattr(renderer, method)(plain, UPCOMING, now)
+    c = canvas()
+    getattr(renderer, method)(c, UPCOMING, now, streak)
+    art = show(f"logos, {name}: {streak.label}", c)
+
+    assert not c.out_of_bounds
+    assert outside_streak_band(c, MID_LEFT, MID_RIGHT) == outside_streak_band(
+        plain, MID_LEFT, MID_RIGHT
+    ), "the lines above and below the rule, and the logos, are unchanged"
+    box = tag_pixels(c, color)
+    assert box, "tag missing or the wrong colour"
+    xs = [x for x, _ in box]
+    assert abs((min(xs) + max(xs)) / 2 - (W - 1) / 2) <= 1, "tag not centred"
+    assert min(y for _, y in box) >= STREAK_TOP and max(y for _, y in box) <= STREAK_BOTTOM
+    assert c.colors(MID_LEFT, STREAK_TOP, MID_RIGHT - 1, STREAK_BOTTOM) <= {color, DIM}
+    assert c.lit(MID_LEFT + 3, RULE_Y, MID_LEFT + 8, RULE_Y), "rule's left end missing"
+    assert c.lit(MID_RIGHT - 9, RULE_Y, MID_RIGHT - 4, RULE_Y), "rule's right end missing"
+    assert all(c.pixels.get((x, RULE_Y)) != DIM for x in range(min(xs) - 2, max(xs) + 3)), (
+        "the rule runs through the tag"
+    )
+    check_snapshot(f"logo_{name}", art, update_snapshots)
+
+
+def test_upcoming_streak_text_layout(update_snapshots):
+    renderer = make_renderer()
+    when = PUCK_DROP - timedelta(hours=9)
+    plain = canvas()
+    renderer.draw_preview(plain, UPCOMING, when)
+    c = canvas()
+    renderer.draw_preview(c, UPCOMING, when, WIN_STREAK)
+    art = show("text, preview_streak_win", c)
+
+    assert not c.out_of_bounds
+    assert outside_streak_band(c) == outside_streak_band(plain)
+    xs = [x for x, _ in tag_pixels(c, LIVE)]
+    assert xs and abs((min(xs) + max(xs)) / 2 - (W - 1) / 2) <= 1, "tag not centred"
+    check_snapshot("text_preview_streak_win", art, update_snapshots)
+
+
+def test_no_streak_leaves_the_rule_whole(synthetic_logos):
+    """The default (and every streak under the threshold) draws exactly the old screen."""
+    renderer = make_renderer(logos=synthetic_logos)
+    when = PUCK_DROP - timedelta(hours=9)
+    a, b = canvas(), canvas()
+    renderer.draw_preview(a, UPCOMING, when)
+    renderer.draw_preview(b, UPCOMING, when, None)
+    assert a.pixels == b.pixels
+    assert a.lit(MID_LEFT + 3, RULE_Y, MID_RIGHT - 4, RULE_Y)
+
+
+def test_streak_is_dropped_where_it_would_not_fit_the_rule(synthetic_logos):
+    """A 64px panel's rule is ~25px wide; a streak that can't sit in it is left off."""
+    renderer = make_narrow_renderer(synthetic_logos)
+    when = PUCK_DROP - timedelta(hours=9)
+    plain, c = AsciiCanvas(NARROW_W, H), AsciiCanvas(NARROW_W, H)
+    renderer.draw_preview(plain, UPCOMING, when)
+    renderer.draw_preview(c, UPCOMING, when, Streak("W", 1000))
+    assert c.pixels == plain.pixels
+
+
+def test_streak_fits_a_single_panel(synthetic_logos):
+    renderer = make_narrow_renderer(synthetic_logos)
+    c = AsciiCanvas(NARROW_W, H)
+    renderer.draw_preview(c, UPCOMING, PUCK_DROP - timedelta(hours=9), LOSS_STREAK)
+    assert not c.out_of_bounds
+    assert tag_pixels(c, LOSS), "L12 fits the narrow panel's rule"
 
 
 # --------------------------------------------------------------------------

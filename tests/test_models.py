@@ -231,6 +231,30 @@ def test_parses_every_row_in_fixture(standings_rows):
     assert all(r.abbrev for r in standings_rows)
 
 
+@pytest.mark.parametrize(
+    ("code", "count", "expected"),
+    [
+        ("W", 3, "W3"),
+        ("W", 12, "W12"),
+        ("L", 3, "L3"),
+        ("W", 2, None),  # too short to mention
+        ("L", 2, None),
+        ("OT", 5, None),  # an extra-time loss streak isn't a win/loss tag (#333)
+        ("", 0, None),
+    ],
+)
+def test_standings_row_streak_tag_threshold(code, count, expected):
+    row = StandingsRow.from_api(
+        {"teamAbbrev": {"default": "NSH"}, "streakCode": code, "streakCount": count}
+    )
+    assert (row.streak.label if row.streak else None) == expected
+
+
+def test_standings_row_without_streak_fields_has_none(standings_rows):
+    """The shipped fixture predates the streak fields; a response without them is no streak."""
+    assert all(r.streak is None and r.streak_count == 0 for r in standings_rows)
+
+
 def test_standings_row_fields(standings_rows):
     nsh = next(r for r in standings_rows if r.abbrev == "NSH")
     assert nsh.conference == "W"
