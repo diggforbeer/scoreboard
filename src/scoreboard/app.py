@@ -50,6 +50,7 @@ from .display.college_idle import COLLEGE_DRAWERS
 from .display.fonts import FontSet
 from .display.holiday import (
     HOLIDAYS,
+    NO_OVERLAY_SCENES,
     THANKSGIVING_DAY_LINES,
     TURKEY_RUN_SECONDS,
     Holiday,
@@ -64,6 +65,7 @@ from .display.logos import LogoLibrary, LogoSet
 from .display.matrix import Backend, create_matrix, load_backend
 from .display.mirror import Mirror, MirrorCanvas, MirrorGraphics, unwrap
 from .display.renderer import Renderer
+from .display.streaker import lap_seconds, streaker
 from .fetcher import SLOW_FETCH_SECONDS, InlineFetcher, ThreadedFetcher
 from .football.events import Event as FbEvent
 from .football.events import Touchdown
@@ -92,6 +94,8 @@ from .hockey.models import (
     playoff_cut,
     playoff_line_ready,
     standings_window,
+    streak_after,
+    streaker_for,
     team_leaders,
     wildcard_standings,
 )
@@ -119,6 +123,10 @@ FRAME_INTERVAL = 0.5
 #: FRAME_INTERVAL a sprite would jump ~10px a frame; this is ~1px. Only for
 #: the few seconds something is moving -- the board idles at 2fps otherwise.
 ANIMATION_FRAME_INTERVAL = 0.05
+#: How long after a game ends a streaker's lap may still start (#333): it is a victory lap, so
+#: it is for right after the win, not for whenever the goal light, scorer and three stars have
+#: finished and the board happens to be on an allowed screen.
+STREAKER_WAIT_SECONDS = 5 * 60
 #: The favourite's share of ``rotate_seconds`` while other followed games take
 #: turns during its intermission or held final (#260): long enough to read
 #: the score, short enough that the games actually being played get the time.
@@ -251,6 +259,13 @@ FOOTBALL_GAME_SCENES = frozenset(
         "fb_redzone",
     }
 )
+
+
+def demo_step_seconds(step: DemoStep, panel_width: int) -> float:
+    """How long a demo step stays up: ``DEMO_SCENE_SECONDS``, or a streaker's whole lap."""
+    if step.streaker:
+        return max(DEMO_SCENE_SECONDS, lap_seconds(step.streaker, panel_width) + 0.5)
+    return DEMO_SCENE_SECONDS
 
 
 class ScoreboardApp:
@@ -549,6 +564,16 @@ class ScoreboardApp:
         #: (_demo_holiday) instead of the config and the calendar.
         self.holiday_overlay = HolidayOverlay()
         self._overlay_animating = False
+        #: The streaker (#333). ``_streak_baseline`` is the favourite's standings streak going
+        #: into a game (game id -> (code, count)); ``_streaker_due`` a lap earned by a win or
+        #: a loss just seen, waiting for a screen it may run over (kind, give-up time);
+        #: ``_streaker_run`` the one crossing now (kind, started). ``_demo_streaker`` is the
+        #: demo step's own kind, which runs a lap from the step's start.
+        self._streak_baseline: dict[int, tuple[str, int]] = {}
+        self._streaker_due: tuple[str, float] | None = None
+        self._streaker_run: tuple[str, float] | None = None
+        self._streaker_animating = False
+        self._demo_streaker: tuple[str, float] | None = None
         self._demo_drawing = False
         #: The demo step being drawn is a college one (#559): the demo's FBS directory and logos.
         self._demo_college = False
@@ -699,12 +724,14 @@ class ScoreboardApp:
             self.refresh_goal_details()
             self.refresh_penalties()
             self.refresh_three_stars()
+            self.refresh_streak_baseline()
             self.refresh_intermission_stats()
         self._choose_sport()
 
     def frame_interval(self) -> float:
         animating = (
             self._overlay_animating
+            or self._streaker_animating
             or self._shootout_animating
             or self._scroll_animating
             or self._goal_animating
@@ -740,6 +767,7 @@ class ScoreboardApp:
                 self._start_demo_shootout(step)
                 self._start_demo_goal(step)
                 self._start_demo_penalty(step)
+                self._start_demo_streaker(step)
                 if step.scroll_seconds:
                     self._play_scrolling_demo_step(step.scene, step.scroll_seconds)
                     continue
@@ -748,8 +776,9 @@ class ScoreboardApp:
                     or step.animate_shootout
                     or step.animate_goal
                     or step.animate_penalty
+                    or step.streaker
                 ):
-                    self._play_animated_demo_step(step.scene)
+                    self._play_animated_demo_step(step.scene, self._demo_step_seconds(step))
                     continue
                 self.draw_scene(step.scene)
                 for _ in range(ticks_per_scene):
@@ -823,6 +852,10 @@ class ScoreboardApp:
         self._demo_holiday = HOLIDAYS.get(step.holiday) if step.holiday else None
         if self._demo_holiday is not None:
             self.holiday_overlay.start_flyby(self.monotonic())
+
+    def _start_demo_streaker(self, step: DemoStep) -> None:
+        """Start a step's streaker on its lap as the step starts (#333)."""
+        self._demo_streaker = (step.streaker, self.monotonic()) if step.streaker else None
 
     def _start_demo_shootout(self, step: DemoStep) -> None:
         """Make a step's newest shootout attempt pop in as the step starts (#259)."""
@@ -910,9 +943,12 @@ class ScoreboardApp:
                 return max(0.0, self.monotonic() - goal_time)
         return None
 
-    def _play_animated_demo_step(self, scene: Scene) -> None:
-        """Redraw every frame for DEMO_SCENE_SECONDS, so the fly-by actually moves."""
-        end = self.monotonic() + DEMO_SCENE_SECONDS
+    def _demo_step_seconds(self, step: DemoStep) -> float:
+        return demo_step_seconds(step, self.renderer.width)
+
+    def _play_animated_demo_step(self, scene: Scene, seconds: float = DEMO_SCENE_SECONDS) -> None:
+        """Redraw every frame for ``seconds``, so the fly-by actually moves."""
+        end = self.monotonic() + seconds
         while self._running and self.monotonic() < end:
             self.draw_scene(scene)
             self.sleep(self.frame_interval())
@@ -938,12 +974,13 @@ class ScoreboardApp:
                 self._demo_step_index = 0
             step = self._demo_steps[self._demo_step_index]
             self._demo_step_index += 1
-            self._demo_next_step_at = now + DEMO_SCENE_SECONDS
+            self._demo_next_step_at = now + self._demo_step_seconds(step)
             self._set_demo_logos(step.use_logos)
             self._demo_college = step.college
             self._start_demo_holiday(step)
             self._start_demo_shootout(step)
             self._start_demo_goal(step)
+            self._start_demo_streaker(step)
             self._demo_scene = step.scene
         self._demo_drawing = True
         try:
@@ -1372,6 +1409,9 @@ class ScoreboardApp:
         self._scroll_animating = False
         self._goal_animating = self._goal_building = self._fb_animating = False
         self._overlay_animating = False
+        self._streaker_animating = False
+        self._streaker_due = self._streaker_run = None
+        self._streak_baseline = {}
         self._demo_shootout_started = None
         self._demo_goal_started = None
         self._egg_animating = False
@@ -1443,6 +1483,7 @@ class ScoreboardApp:
                 self.ended_at[game.id] = now if watched else min(now, game.estimated_end())
                 self._queue_three_stars(game, watched=watched)
                 self._note_blowout(game, watched=watched)
+                self._queue_streaker(game, watched=watched)
                 log.debug(
                     "Game %s ended at %s (%s)",
                     game.id,
@@ -1492,6 +1533,9 @@ class ScoreboardApp:
         for game_id in list(self._penalty_fetched):
             if game_id not in current_ids:
                 del self._penalty_fetched[game_id]
+        for game_id in list(self._streak_baseline):
+            if game_id not in current_ids:
+                del self._streak_baseline[game_id]
         self._three_stars_shown &= current_ids
         self._blowout_shown &= current_ids
 
@@ -2062,6 +2106,109 @@ class ScoreboardApp:
         if game is None or game.in_shootout or game.is_final:
             return None
         return Scene("penalty", game, penalty=penalty)
+
+    # -- the streaker (#333) -------------------------------------------------
+
+    def refresh_streak_baseline(self) -> None:
+        """Note the favourite's streak going into a game, for the victory lap that follows it.
+
+        The standings only count a game once it is over, so a table that arrives while the
+        favourite's game is still to come or under way is its streak going *in*; the streak
+        coming *out* is that plus the result (``streak_after``), known the instant the game
+        goes final rather than whenever the NHL next updates the table. Reads the hourly
+        standings cache the idle screens already use (this is what keeps it filled on a game
+        day), and only a cache young enough to postdate the favourite's previous game. Regular
+        season only: the table says nothing about a preseason or playoff streak.
+        """
+        favourite = self._hockey_cfg().favourite_team
+        if not favourite:
+            return
+        game = next(
+            (
+                g
+                for g in self._api_games()
+                if g.game_type == 2
+                and g.involves(favourite)
+                and (g.is_pregame or g.is_live)
+                and g.id not in self._streak_baseline
+            ),
+            None,
+        )
+        if game is None:
+            return
+        rows = self._refresh_standings()
+        if not rows or self._standings is None:
+            return
+        if self.monotonic() - self._standings[0] > STANDINGS_TTL_SECONDS:
+            return  # a refetch is on its way
+        row = next((r for r in rows if r.abbrev == favourite), None)
+        if row is not None:
+            self._streak_baseline[game.id] = (row.streak_code, row.streak_count)
+
+    def _queue_streaker(self, game: Game, *, watched: bool) -> None:
+        """The favourite's game just went final: does the result earn a victory lap?
+
+        Called from the same first-time-final branch as the three stars, with the same
+        rule: only a game watched going live (one already final at startup is a first
+        sighting, and baselines without firing). The new streak is the baseline streak
+        plus this result; no baseline (standings never loaded, a preseason or playoff
+        game) means no lap rather than a guess. The lap then waits for a screen it may run
+        over (``_streaker_over``), for at most ``STREAKER_WAIT_SECONDS``.
+        """
+        favourite = self._hockey_cfg().favourite_team
+        if not watched or not favourite or game.game_type != 2:
+            return
+        baseline = self._streak_baseline.get(game.id)
+        result = game.result_for(favourite)
+        if baseline is None or result is None:
+            return
+        code, count = streak_after(*baseline, result)
+        kind = streaker_for(code, count)
+        if kind is not None:
+            log.info("%s %s%d: a %s streaker is on his way", favourite, code, count, kind)
+            self._streaker_due = (kind, self.monotonic() + STREAKER_WAIT_SECONDS)
+
+    def _streaker_frame(self, scene: Scene, favourite: str) -> bool:
+        """Draw the streaker over this frame if one is running; True while he moves.
+
+        A lap starts the first time a scene it may run over is up after it was earned, and
+        runs to the far edge. One already crossing is just not drawn over a goal (the clock
+        keeps running underneath), as the holiday fly-bys are. Hockey scenes only.
+        """
+        now = self.monotonic()
+        if self._demo_drawing:
+            run = self._demo_streaker
+        else:
+            if self._streaker_due is not None and now > self._streaker_due[1]:
+                self._streaker_due = None
+            if (
+                self._streaker_run is None
+                and self._streaker_due is not None
+                and scene.kind not in NO_OVERLAY_SCENES
+                and not self._football_scene()
+            ):
+                self._streaker_run = (self._streaker_due[0], now)
+                self._streaker_due = None
+            run = self._streaker_run
+        if run is None:
+            return False
+        if scene.kind in NO_OVERLAY_SCENES or self._football_scene():
+            return True  # keeps running, unseen, until a scene allows him
+        kind, started = run
+        sport, shown = self._colour_scheme(favourite)
+        with self._colour_context(sport):
+            alive = streaker(kind, shown).draw(
+                self.canvas, now - started, self.renderer.width, self.renderer.height
+            )
+        if not alive:
+            if self._demo_drawing:
+                self._demo_streaker = None
+            else:
+                self._streaker_run = None
+        return alive
+
+    def _football_scene(self) -> bool:
+        return self._sport in FOOTBALL_SPORTS and self._fb() is not None
 
     # -- three stars (#156) -------------------------------------------------
 
@@ -3831,7 +3978,7 @@ class ScoreboardApp:
             self._begin_frame(("blank", self._applied_brightness))
             self.canvas.Clear()
             self.swap_canvas()
-            self._overlay_animating = False
+            self._overlay_animating = self._streaker_animating = False
             self._shootout_animating = False
             self._goal_animating = self._goal_building = self._fb_animating = False
             self._penalty_animating = self._penalty_building = False
@@ -3865,6 +4012,7 @@ class ScoreboardApp:
             return
         if (
             self._overlay_animating
+            or self._streaker_animating
             or self._shootout_animating
             or self._scroll_animating
             or self._goal_building
@@ -4097,6 +4245,7 @@ class ScoreboardApp:
         else:
             r.draw_message(self.canvas, "NO GAMES")
         self._draw_holiday_overlay(scene, favourite)
+        self._streaker_animating = self._streaker_frame(scene, favourite)
         self.swap_canvas()
 
     def _shootout_frame_ages(self, game: Game) -> dict[int, float]:

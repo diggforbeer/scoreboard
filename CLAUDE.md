@@ -961,6 +961,28 @@ so `HolidayOverlay.draw(day=...)` threads the board's local date through
 to every mover's `draw` and every `corners` function (ignored by the
 rest); the clock shows a sun (shadow, six more weeks) or a cloud.
 
+**The streak tag and the streaker (#333).** `StandingsRow` carries `streakCode` (`W`, `L` = a
+*regulation* loss, `OT` = an overtime or shootout loss) and `streakCount`, verified against a live
+response; no new request, they come with the hourly standings the idle screens already fetch. The
+**tag** (`Scene.streak`, drawn by `Renderer._rule_with_streak`) sits in a gap in the rule on the
+favourite's own preview/countdown, `W4` green / `L3` red, from `STREAK_MIN_GAMES` (3) up, never for an
+`OT` streak, never on a followed team's turn. Fixed constants, no setting: 3 comes from every team's
+2021-22 to 2025-26 schedules (on screen before ~1 in 7 games for a win streak, 1 in 15 for a loss
+streak). The **streaker** (`display/streaker.py`, the owner's call) is a victory lap right after a
+watched favourite game goes final: a happy sprinting one for a win that makes **5** in a row
+(`STREAKER_WIN_GAMES`), a mopey trudging one for a regulation loss that makes **3**
+(`STREAKER_LOSS_GAMES`), a jersey in `team_color(favourite)` and bare legs, no off switch. It is an
+overlay drawn after the holiday one (`_streaker_frame`), not a holiday: its own trigger. The new streak
+is computed, not fetched: `refresh_streak_baseline` records the favourite's standings streak going in
+(from a table younger than `STANDINGS_TTL_SECONDS` while the game is pregame or live, regular season
+only), and `_queue_streaker`, from `_apply_games`' first-time-final branch (so it follows the broadcast
+delay and the "baseline without firing" rule of the three stars), adds the result with `streak_after`,
+the NHL's own rule: an OT loss ends both a win and a loss streak and earns no lap. A due lap starts on
+the first scene not in `NO_OVERLAY_SCENES` (so after the goal light, scorer and three stars) and is
+abandoned after `STREAKER_WAIT_SECONDS`. The sprite is outlined in unlit LEDs for the same reason as
+the Easter bunny: a jersey in the team's colour vanishes over that team's own logo. Unverified on
+hardware (#4): how the 9x13 sprite reads on a real P2.5 panel.
+
 `april_fools.py` (#248) is a small, date-gated Easter egg for NSH boards,
 deliberately low-key (kept out of README.md, the demo, and the rendered
 snapshots) -- read the module docstring before touching the standings,

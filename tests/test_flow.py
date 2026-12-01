@@ -18,6 +18,7 @@ from scoreboard.app import (
     SCHEDULE_TTL_SECONDS,
     SEASON_SERIES_TTL_SECONDS,
     STANDINGS_TTL_SECONDS,
+    STREAKER_WAIT_SECONDS,
     ScoreboardApp,
 )
 from scoreboard.config import RotationEntry, Settings
@@ -37,6 +38,7 @@ from scoreboard.hockey.models import (
     StandingsRow,
     Star,
 )
+from scoreboard.scene import Scene
 from teamcfg import apply_team_kwargs, set_favourite, set_follow
 from test_app import FakeGraphics, FakeMatrix, FakeOptions
 
@@ -2839,3 +2841,170 @@ def test_streak_screen_draws(day):
     streak_scene(app)
     app.draw()  # the real dispatch, through Renderer._rule_with_streak
     assert app.matrix.swaps >= 1
+
+
+# --------------------------------------------------------------------------
+# the streaker's victory lap (#333)
+# --------------------------------------------------------------------------
+
+
+def _streaker_day(day, code, count, *, game_type=2):
+    """The favourite's game tonight, standings loaded with its streak going in."""
+    app, clock, client = day
+    client.standings_rows = [standings_row(FAV, 6, streak_code=code, streak_count=count)]
+    if game_type != 2:
+        client.today[1] = dataclasses.replace(client.today[1], game_type=game_type)
+        app.refresh()
+    app.refresh_streak_baseline()
+    return app, clock, client
+
+
+def _finish(app, clock, client, *, favourite, opponent, period=3, period_type="REG", watched=True):
+    """Play the favourite's game to a final: it hosts TBL, so home is the favourite."""
+    game_ = client.today[1]
+    if watched:
+        client.today[1] = dataclasses.replace(game_, state="LIVE", period=2)
+        tick(app, clock, hours=7)
+    client.today[1] = dataclasses.replace(
+        score(client.today[1], home=favourite, away=opponent),
+        state="FINAL",
+        period=period,
+        period_type=period_type,
+    )
+    tick(app, clock, hours=1, minutes=40)
+
+
+@pytest.mark.parametrize(
+    ("code", "count", "home", "away", "period", "period_type", "kind"),
+    [
+        ("W", 4, 4, 2, 3, "REG", "happy"),  # the fifth win in a row
+        ("W", 9, 4, 2, 3, "REG", "happy"),
+        ("W", 4, 3, 2, 5, "SO", "happy"),  # a shootout win is a win
+        ("W", 3, 4, 2, 3, "REG", None),  # only the fourth
+        ("L", 2, 1, 3, 3, "REG", "mopey"),  # the third regulation loss in a row
+        ("L", 5, 1, 3, 3, "REG", "mopey"),
+        ("L", 1, 1, 3, 3, "REG", None),  # only the second
+        ("L", 4, 2, 3, 4, "OT", None),  # an overtime loss ends a loss streak
+        ("W", 6, 2, 3, 4, "OT", None),  # ...and a winning one earns no sad lap
+        ("W", 6, 1, 3, 3, "REG", None),  # a loss ends a winning streak
+        ("L", 4, 4, 2, 3, "REG", None),  # a win ends a losing one
+    ],
+)
+def test_the_result_decides_whether_a_streaker_is_due(
+    day, code, count, home, away, period, period_type, kind
+):
+    app, clock, client = _streaker_day(day, code, count)
+    _finish(
+        app, clock, client, favourite=home, opponent=away, period=period, period_type=period_type
+    )
+    assert (app._streaker_due[0] if app._streaker_due else None) == kind
+
+
+def test_no_streaker_without_the_standings(day):
+    """No baseline (the fetch failed) means no guess, not a lap."""
+    app, clock, client = day
+    client.fail_standings = True
+    app.refresh_streak_baseline()
+    _finish(app, clock, client, favourite=4, opponent=2)
+    assert app._streaker_due is None
+
+
+def test_no_streaker_for_a_game_found_already_final(day):
+    """A restart after the final is a first sighting: baselined, never celebrated."""
+    app, clock, client = _streaker_day(day, "W", 4)
+    _finish(app, clock, client, favourite=4, opponent=2, watched=False)
+    assert app._streaker_due is None
+
+
+@pytest.mark.parametrize("game_type", [1, 3])
+def test_no_streaker_outside_the_regular_season(day, game_type):
+    """The table's streak is the regular season's: a preseason or playoff game doesn't extend it."""
+    app, clock, client = _streaker_day(day, "W", 4, game_type=game_type)
+    assert app._streak_baseline == {}
+    _finish(app, clock, client, favourite=4, opponent=2)
+    assert app._streaker_due is None
+
+
+def test_no_streaker_for_another_teams_game(day):
+    app, clock, client = _streaker_day(day, "W", 4)
+    other = client.today[0]  # SEA at CGY, live
+    client.today[0] = dataclasses.replace(
+        score(other, home=1, away=4), state="FINAL", period=3, period_type="REG"
+    )
+    tick(app, clock, minutes=1)
+    assert app._streaker_due is None
+
+
+def test_baseline_waits_for_a_standings_table_younger_than_the_ttl(day):
+    """A cache from before the previous game says nothing about this one's streak going in."""
+    app, clock, client = day
+    client.standings_rows = [standings_row(FAV, 6, streak_code="W", streak_count=4)]
+    app.refresh_streak_baseline()
+    assert app._streak_baseline == {1: ("W", 4)}
+    app._streak_baseline.clear()
+    client.fail_standings = True  # the refetch fails, leaving the aged cache
+    clock.advance(seconds=STANDINGS_TTL_SECONDS + 1)
+    app.refresh_streak_baseline()
+    assert app._streak_baseline == {}
+
+
+def test_the_lap_waits_for_a_screen_it_may_run_over(day):
+    app, clock, client = _streaker_day(day, "W", 4)
+    _finish(app, clock, client, favourite=4, opponent=2)
+    game_ = client.today[1]
+
+    # The goal light, the scorer and the three stars each hold the screen first.
+    for kind in ("goal", "goal_detail", "penalty", "three_stars"):
+        assert not app._streaker_frame(Scene(kind, game_), FAV)
+        assert app._streaker_run is None and app._streaker_due is not None
+
+    app.draw_scene(Scene("game", game_))
+    assert app._streaker_run is not None and app._streaker_run[0] == "happy"
+    assert app._streaker_due is None
+    assert app._streaker_animating, "the loop speeds up while he runs"
+    assert app.frame_interval() < 0.1
+
+
+def test_he_runs_a_whole_lap_then_stops(day):
+    app, clock, client = _streaker_day(day, "L", 2)
+    _finish(app, clock, client, favourite=1, opponent=3)
+    game_ = client.today[1]
+    app.draw_scene(Scene("game", game_))
+    assert app._streaker_run[0] == "mopey"
+    clock.advance(seconds=5)
+    app.draw_scene(Scene("game", game_))
+    assert app._streaker_animating
+    clock.advance(seconds=20)
+    app.draw_scene(Scene("game", game_))
+    assert app._streaker_run is None and not app._streaker_animating
+
+
+def test_a_lap_in_progress_is_not_drawn_over_a_goal(day):
+    app, clock, client = _streaker_day(day, "W", 4)
+    _finish(app, clock, client, favourite=4, opponent=2)
+    game_ = client.today[1]
+    app.draw_scene(Scene("game", game_))
+    started = app._streaker_run
+    clock.advance(seconds=1)
+    app.draw_scene(Scene("goal", game_, goal_team=FAV))
+    assert app._streaker_run == started, "still crossing underneath, just not drawn"
+
+
+def test_a_lap_that_never_finds_a_screen_gives_up(day):
+    """It is for right after the win, not for whenever the board next shows a game."""
+    app, clock, client = _streaker_day(day, "W", 4)
+    _finish(app, clock, client, favourite=4, opponent=2)
+    assert app._streaker_due is not None
+    clock.advance(seconds=STREAKER_WAIT_SECONDS + 1)
+    app.draw_scene(Scene("game", client.today[1]))
+    assert app._streaker_run is None and app._streaker_due is None
+
+
+def test_the_streaker_really_draws(day):
+    """Through the real dispatch, jersey in the favourite's colour on the panel."""
+    app, clock, client = _streaker_day(day, "W", 4)
+    _finish(app, clock, client, favourite=4, opponent=2)
+    app.draw_scene(Scene("game", client.today[1]))
+    clock.advance(seconds=1.5)
+    app.draw_scene(Scene("game", client.today[1]))
+    assert app.matrix.swaps >= 2
