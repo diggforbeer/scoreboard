@@ -172,7 +172,6 @@ class Director:
         on_sound: Callable[[Event], None] | None = None,
         scores_only: bool = False,
         stats_at_timeouts: bool = False,
-        role_sounds: bool = False,
     ) -> None:
         #: College football shows scores and major events, not every play (the owner's call, as
         #: hockey does): only a score's celebration and detail, and a reversal of one, are staged.
@@ -191,7 +190,7 @@ class Director:
         self._last_break: dict[int, tuple] = {}
         self._monotonic = monotonic
         self._timings = timings or Timings
-        self.detector = EventDetector(football, role_sounds=role_sounds)
+        self.detector = EventDetector(football)
         self.reversals = ReversalDetector(self.detector)
         self.watcher = PlayWatcher(monotonic, delay_seconds, utc_now, on_applied=self._applied)
         self._games: dict[int, FbGame] = {}
@@ -385,8 +384,7 @@ class Director:
             for event in events:
                 if event.sound or event.cue:
                     self._on_sound(event)
-        # A sound-only event (an opponent's score) has no screen to take back.
-        already = self.reversals.remember_all([e for e in events if e.scope != Scope.SILENT])
+        already = self.reversals.remember_all(events)
         undone = {r.original.play.id for r in already}
         people = self._people(game, play)
 

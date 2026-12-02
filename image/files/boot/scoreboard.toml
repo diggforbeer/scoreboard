@@ -199,22 +199,19 @@ enabled = true
 # `aplay -l` over SSH to see what's attached.
 device = ""
 
-# Override where horn WAV files are looked for. Leave empty for the
-# built-in location. A file named {ABBR}.wav (e.g. NSH.wav) is used for
-# that team's goal if present; otherwise a shipped default siren plays.
-# Team-specific horns are not included -- broadcast goal horns are
+# Override where sound files are looked for. Leave empty for the built-in
+# location. Sounds are not per team: your top team of each sport has a
+# primary sound (hockey's horn _default.wav, the NFL's _football_td.wav and
+# _football_fg.wav, college football's _college_td.wav and _college_fg.wav),
+# so changing your favourite needs no new file. The admin page's Audio tab
+# uploads them. Team horns are not included -- broadcast goal horns are
 # copyrighted -- so this is a slot to drop your own recording into.
 horn_dir = ""
 
-# Play a short synthesized "wah wah, wah, waaah" when the team playing your
-# favourite scores in a live game. Off by default. Follows the broadcast delay,
-# the volume and the button mute. Drop a _wah_wah.wav into the horn directory
-# (or the admin page's upload folder) to replace it.
-wah_wah = false
-
-# Play a short synthesized "ding" when a lower-ranked team of yours scores
-# in a live game, whether or not your favourite is playing. On by default; it
-# does nothing unless a second team is ranked. Follows the broadcast delay, the
+# Play the secondary sound, a short synthesized "ding", when a lower-ranked
+# team of yours scores in a live game (whether or not your favourite is playing)
+# or when the other team scores against your top team. On by default; it does
+# nothing unless a second team is ranked. Follows the broadcast delay, the
 # volume and the button mute. Drop a _ding.wav into the horn directory (or
 # the admin page's upload folder) to replace it.
 ding = true

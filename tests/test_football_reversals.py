@@ -223,7 +223,8 @@ def test_a_turnover_on_downs_whose_possession_is_restored():
 def test_an_opponents_score_is_never_watched_so_never_reversed():
     opp = make_play(1, "rush_td_pat", score=(7, 0), off="WSH")
     _det, game, watcher, events = celebrate(opp, favourite="NYG")
-    assert events == [] and watcher.remember_all(events) == []
+    assert [e.scope for e in events] == [Scope.SILENT]  # only the sound cue, no screen
+    assert watcher.remember_all(events) == []
     assert watcher.pending(game.id) == 0
     assert watcher.on_poll(game, [make_play(1, "rush", score=(0, 0), off="WSH")]) == []
 

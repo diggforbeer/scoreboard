@@ -1487,7 +1487,7 @@ def test_horn_plays_again_once_mute_minutes_pass(fake_backend, games, mock_pins)
 
     src.now += 1
     app._on_goal(game)
-    assert app.horn.calls == [app._hockey_cfg().favourite_team]
+    assert app.horn.calls == ["horn"]
 
 
 def test_mute_minutes_zero_never_mutes(fake_backend, games, mock_pins):
@@ -1736,8 +1736,8 @@ class RecordingHorn:
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    def play(self, abbrev: str) -> bool:
-        self.calls.append(abbrev)
+    def play(self) -> bool:
+        self.calls.append("horn")
         return True
 
 

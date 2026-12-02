@@ -1,10 +1,11 @@
 """Goal horn playback.
 
-Mirrors display/logos.py's LogoLibrary: an ordered list of directories, a
-team-specific file first, the shipped default as fallback, absence is never
-an error. Playback is fire-and-forget via aplay so it never blocks the
-render loop (aplay for WAV, mpg123 for MP3); a missing file or broken audio
-device is logged and otherwise ignored -- sound is a nice-to-have, not load-bearing.
+Sounds are role slots, not per-team files (#612): a primary slot per sport (hockey's horn, the
+NFL's and college's touchdown and field goal), which belong to whoever the lead team is, and one
+secondary sound (the ding) for every other team's score. An ordered list of directories, an
+upload before the shipped default, absence is never an error. Playback is fire-and-forget via
+aplay so it never blocks the render loop (aplay for WAV, mpg123 for MP3); a missing file or
+broken audio device is logged and otherwise ignored -- sound is a nice-to-have, not load-bearing.
 """
 
 from __future__ import annotations
@@ -20,16 +21,12 @@ log = logging.getLogger(__name__)
 DEFAULT_STEM = "_default"
 DEFAULT_NAME = f"{DEFAULT_STEM}.wav"
 
-#: The "wah wah" sting for the opponent's goals (#307). One shared file, no
-#: per-team variants; an upload or drop-in of this name overrides the shipped one.
-WAH_WAH_STEM = "_wah_wah"
-
-#: The "ding" for a followed (non-favourite) team's goals (#311); same override rules.
+#: The secondary sound (#311, #612): played when a followed team scores, or the lead team's
+#: opponent does, in any sport. An upload or drop-in of this name overrides the shipped one.
 DING_STEM = "_ding"
 
-#: Football's touchdown and field-goal sounds (#517). Football and hockey abbreviations overlap
-#: (BUF, CAR, DAL, DET, MIN...), so team files carry a ``football_`` prefix, not the hockey
-#: horn's ``{ABBR}`` name; each kind has a shipped default, ``_football_td`` / ``_football_fg``.
+#: Football's touchdown and field-goal sounds (#517): the NFL's primary slot, one per kind,
+#: ``_football_td`` / ``_football_fg``.
 FOOTBALL_KINDS: tuple[str, ...] = ("td", "fg")
 
 
@@ -37,12 +34,8 @@ def football_default_stem(kind: str) -> str:
     return f"_football_{kind}"
 
 
-def football_team_stem(abbrev: str, kind: str) -> str:
-    return f"football_{abbrev.strip().upper()}_{kind}"
-
-
 def college_stem(kind: str) -> str:
-    """College football's "my team" slot (#612): one upload per kind for whoever the lead college
+    """College football's primary slot (#612): one upload per kind for whoever the lead college
     team is, not one per school (130+ of them, and the abbreviations overlap with the NFL's)."""
     return f"_college_{kind}"
 
@@ -98,7 +91,6 @@ class GoalHornPlayer:
         device: str = "",
         enabled: bool = True,
         volume: int = 100,
-        wah_wah: bool = False,
         ding: bool = True,
         runner: Callable[[list[str]], None] | None = None,
         mixer_runner: Callable[[list[str]], bool] | None = None,
@@ -107,7 +99,6 @@ class GoalHornPlayer:
         self.device = device
         self.enabled = enabled
         self.volume = volume
-        self.wah_wah = wah_wah
         self.ding = ding
         self._run = runner or self._popen
         self._run_mixer = mixer_runner or self._amixer
@@ -123,7 +114,6 @@ class GoalHornPlayer:
         horn_dir: str = "",
         enabled: bool = True,
         volume: int = 100,
-        wah_wah: bool = False,
         ding: bool = True,
     ) -> GoalHornPlayer:
         return cls(
@@ -131,36 +121,25 @@ class GoalHornPlayer:
             device=device,
             enabled=enabled,
             volume=volume,
-            wah_wah=wah_wah,
             ding=ding,
         )
 
-    def path_for(self, abbrev: str) -> Path | None:
-        """Team-specific file first, the shipped default otherwise.
-
-        Two-tier: every directory is checked for the team file before any
-        directory is checked for the default, so specificity beats
-        directory order -- a team file anywhere in the search path wins
-        over a default earlier in it.
-        """
-        return self._find(abbrev.strip().upper(), DEFAULT_STEM)
-
-    def wah_wah_path(self) -> Path | None:
-        """The opponent-goal sting: uploads and drop-ins first, then the shipped file."""
-        return self._find(WAH_WAH_STEM)
+    def path_for(self) -> Path | None:
+        """The hockey primary horn: an upload before the shipped default."""
+        return self._find(DEFAULT_STEM)
 
     def ding_path(self) -> Path | None:
-        """The followed-team ding: uploads and drop-ins first, then the shipped file."""
+        """The secondary sound: uploads and drop-ins first, then the shipped file."""
         return self._find(DING_STEM)
 
-    def football_path(self, abbrev: str, kind: str, college: bool = False) -> Path | None:
-        """The team's own touchdown / field-goal sound, else that kind's default. College has no
-        per-team files: its "my team" slot, else the shipped football default."""
+    def football_path(self, kind: str, college: bool = False) -> Path | None:
+        """The primary touchdown / field-goal sound of the NFL, or of college football (its own
+        slot, else the shipped football default)."""
         if kind not in FOOTBALL_KINDS:
             return None
         if college:
             return self._find(college_stem(kind), football_default_stem(kind))
-        return self._find(football_team_stem(abbrev, kind), football_default_stem(kind))
+        return self._find(football_default_stem(kind))
 
     def _find(self, *stems: str) -> Path | None:
         for stem in stems:
@@ -171,43 +150,30 @@ class GoalHornPlayer:
                         return candidate
         return None
 
-    def play(self, abbrev: str) -> bool:
-        """Launch playback for ``abbrev``'s horn, or the default. Never raises."""
+    def play(self) -> bool:
+        """Launch the hockey primary horn. Never raises."""
         self.last_error = ""
         if not self.enabled:
             return False
-        path = self.path_for(abbrev)
+        path = self.path_for()
         if path is None:
-            log.debug("No horn for %s and no default available", abbrev)
+            log.debug("No horn and no default available")
             return False
         return self._launch(path)
 
-    def play_football(self, abbrev: str, kind: str, college: bool = False) -> bool:
-        """Launch ``abbrev``'s touchdown (``td``) or field-goal (``fg``) sound (college: the "my
-        team" slot, #612). Never raises."""
+    def play_football(self, kind: str, college: bool = False) -> bool:
+        """Launch the touchdown (``td``) or field-goal (``fg``) primary sound. Never raises."""
         self.last_error = ""
         if not self.enabled:
             return False
-        path = self.football_path(abbrev, kind, college)
+        path = self.football_path(kind, college)
         if path is None:
-            log.warning("No football %s sound for %s and no default available", kind, abbrev)
-            return False
-        return self._launch(path)
-
-    def play_wah_wah(self, force: bool = False) -> bool:
-        """Launch the opponent-goal sting. Off unless ``wah_wah`` is on (``force``
-        skips that, for the admin page's Play button); never raises."""
-        self.last_error = ""
-        if not (self.enabled and (self.wah_wah or force)):
-            return False
-        path = self.wah_wah_path()
-        if path is None:
-            log.debug("No wah-wah sound available")
+            log.warning("No football %s sound available", kind)
             return False
         return self._launch(path)
 
     def play_ding(self, force: bool = False) -> bool:
-        """Launch the followed-team ding. Off unless ``ding`` is on (``force`` skips
+        """Launch the secondary sound. Off unless ``ding`` is on (``force`` skips
         that, for the admin page's Play button); never raises."""
         self.last_error = ""
         if not (self.enabled and (self.ding or force)):

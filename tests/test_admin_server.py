@@ -156,7 +156,6 @@ def test_sends_the_current_audio_config_on_connect(app_dir, config_path):
             "device": "hw:1,0",
             "horn_dir": "",
             "volume": 100,
-            "wah_wah": False,
             "ding": True,
         },
     }
@@ -179,7 +178,6 @@ def test_save_writes_the_file_and_confirms_with_fresh_config(app_dir, config_pat
                         "device": "hw:1,0",
                         "horn_dir": "",
                         "volume": 75,
-                        "wah_wah": True,
                         "ding": False,
                     },
                 }
@@ -197,7 +195,6 @@ def test_save_writes_the_file_and_confirms_with_fresh_config(app_dir, config_pat
             "device": "hw:1,0",
             "horn_dir": "",
             "volume": 75,
-            "wah_wah": True,
             "ding": False,
         },
     }
@@ -544,7 +541,6 @@ def test_horn_test_plays_the_top_hockey_teams_horn_when_enabled(
     # "some file got played".
     horn_dir = tmp_path / "horns"
     horn_dir.mkdir()
-    (horn_dir / "NSH.wav").write_bytes(b"fake wav")
     (horn_dir / "_default.wav").write_bytes(b"fake wav")
     config_path.write_text(
         f'[audio]\nenabled = true\nhorn_dir = "{horn_dir}"\nvolume = 33\n'
@@ -570,7 +566,7 @@ def test_horn_test_plays_the_top_hockey_teams_horn_when_enabled(
     assert json.loads(received) == {"type": "horn_tested", "played": True, "reason": ""}
     assert len(calls) == 1
     assert calls[0][0] == "aplay"
-    assert calls[0][-1].endswith("NSH.wav")
+    assert calls[0][-1].endswith("_default.wav")
     assert mixer_calls == [["amixer", "-q", "sset", "PCM", "33%"]]
 
 
@@ -1374,10 +1370,19 @@ def _upload(team, data):
     return asyncio.run(_serve_and_run(scenario))
 
 
-def test_upload_horn_stores_team_file(app_dir, config_path, upload_dir):
-    reply = _upload("NSH", _wav_b64())
-    assert reply["type"] == "horn_uploaded" and reply["name"] == "NSH.wav"
-    assert (upload_dir / "NSH.wav").is_file()
+def test_upload_horn_stores_each_slots_file(app_dir, config_path, upload_dir):
+    names = {
+        "default": "_default.wav",
+        "fb_td": "_football_td.wav",
+        "fb_fg": "_football_fg.wav",
+        "cfb_td": "_college_td.wav",
+        "cfb_fg": "_college_fg.wav",
+        "ding": "_ding.wav",
+    }
+    for slot, name in names.items():
+        reply = _upload(slot, _wav_b64())
+        assert reply["type"] == "horn_uploaded" and reply["name"] == name
+        assert (upload_dir / name).is_file()
 
 
 def test_upload_horn_default_overrides_the_shipped_one(app_dir, config_path, upload_dir):
@@ -1385,44 +1390,22 @@ def test_upload_horn_default_overrides_the_shipped_one(app_dir, config_path, upl
     assert reply["name"] == "_default.wav"
     from scoreboard.audio import GoalHornPlayer
 
-    assert GoalHornPlayer.default().path_for("TOR") == upload_dir / "_default.wav"
+    assert GoalHornPlayer.default().path_for() == upload_dir / "_default.wav"
 
 
-def test_upload_horn_wah_wah_overrides_the_shipped_sting(app_dir, config_path, upload_dir):
-    reply = _upload("wah_wah", _wav_b64())
-    assert reply["name"] == "_wah_wah.wav"
+def test_upload_horn_ding_overrides_the_shipped_sound_and_is_listed(
+    app_dir, config_path, upload_dir
+):
+    reply = _upload("ding", _wav_b64())
+    assert reply["name"] == "_ding.wav"
     from scoreboard.audio import GoalHornPlayer
 
-    assert GoalHornPlayer.default().wah_wah_path() == upload_dir / "_wah_wah.wav"
-    # Listed beside the horns, and it never shadows a goal horn.
-    assert {"team": "wah_wah", "filename": "_wah_wah.wav"} in admin_server._list_uploaded_horns()
-    assert GoalHornPlayer.default().path_for("TOR") != upload_dir / "_wah_wah.wav"
+    assert GoalHornPlayer.default().ding_path() == upload_dir / "_ding.wav"
+    assert {"team": "ding", "filename": "_ding.wav"} in admin_server._list_uploaded_horns()
+    assert GoalHornPlayer.default().path_for() != upload_dir / "_ding.wav"
 
 
-def test_play_horn_wah_wah_plays_even_with_the_setting_off(
-    app_dir, config_path, tmp_path, monkeypatch
-):
-    horn_dir = tmp_path / "horns"
-    horn_dir.mkdir()
-    (horn_dir / "_wah_wah.wav").write_bytes(b"fake wav")
-    config_path.write_text(f'[audio]\nenabled = true\nhorn_dir = "{horn_dir}"\n')
-    calls = []
-    monkeypatch.setattr(
-        admin_server.GoalHornPlayer, "_popen", staticmethod(lambda cmd: calls.append(cmd))
-    )
-    monkeypatch.setattr(admin_server.GoalHornPlayer, "_amixer", staticmethod(lambda cmd: True))
-
-    async def scenario(client):
-        await _skip_initial(client)
-        await client.send(json.dumps({"type": "play_horn", "team": "wah_wah"}))
-        return json.loads(await client.recv())
-
-    reply = asyncio.run(_serve_and_run(scenario))
-    assert reply["played"] is True
-    assert len(calls) == 1 and calls[0][-1].endswith("_wah_wah.wav")
-
-
-@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", None, 5])
+@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah", "fb_td:BUF", None, 5])
 def test_upload_horn_rejects_unknown_team(app_dir, config_path, upload_dir, team):
     reply = _upload(team, _wav_b64())
     assert reply["type"] == "error" and reply["section"] == "horn_upload"
@@ -1433,9 +1416,9 @@ def test_upload_horn_rejects_non_wav_and_bad_base64(app_dir, config_path, upload
     import base64
 
     not_wav = base64.b64encode(b"definitely not audio").decode()
-    assert "valid WAV or MP3" in _upload("NSH", not_wav)["message"]
-    assert "base64" in _upload("NSH", "!!!")["message"]
-    assert "no audio" in _upload("NSH", _wav_b64(frames=0))["message"]
+    assert "valid WAV or MP3" in _upload("default", not_wav)["message"]
+    assert "base64" in _upload("default", "!!!")["message"]
+    assert "no audio" in _upload("default", _wav_b64(frames=0))["message"]
     assert not upload_dir.exists()
 
 
@@ -1493,16 +1476,16 @@ def _tone_b64(amplitude, seconds=1.0, rate=8000):
 @pytest.mark.parametrize("id3", [False, True])
 def test_upload_horn_decodes_mp3_and_stores_wav(app_dir, config_path, upload_dir, monkeypatch, id3):
     calls = _fake_decoder(monkeypatch)
-    reply = _upload("NSH", _mp3_b64(id3))
-    assert reply["name"] == "NSH.wav" and "normalized" in reply["note"]
-    assert (upload_dir / "NSH.wav").is_file()
-    assert not (upload_dir / "NSH.mp3").exists()
+    reply = _upload("default", _mp3_b64(id3))
+    assert reply["name"] == "_default.wav" and "normalized" in reply["note"]
+    assert (upload_dir / "_default.wav").is_file()
+    assert not (upload_dir / "_default.mp3").exists()
     assert calls[0][0] == "mpg123"
 
 
 def test_upload_horn_mp3_without_mpg123_is_rejected(app_dir, config_path, upload_dir, monkeypatch):
     _fake_decoder(monkeypatch, missing=True)
-    reply = _upload("NSH", _mp3_b64())
+    reply = _upload("default", _mp3_b64())
     assert reply["type"] == "error" and "mpg123" in reply["message"]
     assert not upload_dir.exists()
 
@@ -1541,9 +1524,9 @@ def test_upload_horn_uses_ffmpeg_for_any_format(app_dir, config_path, upload_dir
     import base64
 
     calls = _fake_ffmpeg(monkeypatch)
-    reply = _upload("NSH", base64.b64encode(b"OggS-not-really-but-ffmpeg-decides").decode())
-    assert reply["name"] == "NSH.wav" and "normalized" in reply["note"]
-    rms, _ = _stored_levels(upload_dir / "NSH.wav")
+    reply = _upload("default", base64.b64encode(b"OggS-not-really-but-ffmpeg-decides").decode())
+    assert reply["name"] == "_default.wav" and "normalized" in reply["note"]
+    rms, _ = _stored_levels(upload_dir / "_default.wav")
     assert abs(rms + 6.3) < 1.0
     argv = calls[0]
     assert argv[0] == "ffmpeg" and "-nostdin" in argv
@@ -1554,7 +1537,7 @@ def test_upload_horn_ffmpeg_failure_is_a_readable_error(
     app_dir, config_path, upload_dir, monkeypatch
 ):
     _fake_ffmpeg(monkeypatch, returncode=1)
-    reply = _upload("NSH", _mp3_b64())
+    reply = _upload("default", _mp3_b64())
     assert reply["type"] == "error" and "decode" in reply["message"]
     assert not upload_dir.exists()
 
@@ -1563,14 +1546,14 @@ def test_upload_horn_ffmpeg_timeout_is_a_readable_error(
     app_dir, config_path, upload_dir, monkeypatch
 ):
     _fake_ffmpeg(monkeypatch, timeout=True)
-    assert "too long to decode" in _upload("NSH", _mp3_b64())["message"]
+    assert "too long to decode" in _upload("default", _mp3_b64())["message"]
 
 
 def test_upload_horn_ffmpeg_over_long_clip_is_rejected(
     app_dir, config_path, upload_dir, monkeypatch
 ):
     _fake_ffmpeg(monkeypatch, wav_b64=_tone_b64(3000, seconds=31))
-    assert "too long" in _upload("NSH", _mp3_b64())["message"]
+    assert "too long" in _upload("default", _mp3_b64())["message"]
 
 
 def test_upload_horn_without_ffmpeg_names_the_package_for_other_formats(
@@ -1578,17 +1561,17 @@ def test_upload_horn_without_ffmpeg_names_the_package_for_other_formats(
 ):
     import base64
 
-    reply = _upload("NSH", base64.b64encode(b"fLaC" + b"\x00" * 50).decode())
+    reply = _upload("default", base64.b64encode(b"fLaC" + b"\x00" * 50).decode())
     assert reply["type"] == "error" and "apt-get install -y ffmpeg" in reply["message"]
     assert not upload_dir.exists()
 
 
 def test_upload_horn_replaces_other_format(app_dir, config_path, upload_dir):
     upload_dir.mkdir()
-    (upload_dir / "NSH.mp3").write_bytes(b"old")
-    _upload("NSH", _wav_b64())
-    assert (upload_dir / "NSH.wav").is_file()
-    assert not (upload_dir / "NSH.mp3").exists()
+    (upload_dir / "_default.mp3").write_bytes(b"old")
+    _upload("default", _wav_b64())
+    assert (upload_dir / "_default.wav").is_file()
+    assert not (upload_dir / "_default.mp3").exists()
 
 
 def _stored_levels(path):
@@ -1607,9 +1590,9 @@ def _stored_levels(path):
 def test_upload_horn_normalizes_to_the_target(app_dir, config_path, upload_dir, amplitude):
     from scoreboard import audio_normalize
 
-    reply = _upload("NSH", _tone_b64(amplitude))
+    reply = _upload("default", _tone_b64(amplitude))
     assert reply["type"] == "horn_uploaded" and reply["gain_db"] is not None
-    rms, peak = _stored_levels(upload_dir / "NSH.wav")
+    rms, peak = _stored_levels(upload_dir / "_default.wav")
     assert peak <= audio_normalize.PEAK_CEILING_DBFS + 0.1
     # A sine's peak is 3 dB over its RMS, so the target is reachable.
     assert abs(rms - audio_normalize.TARGET_RMS_DBFS) < 1.0
@@ -1631,9 +1614,9 @@ def test_upload_horn_peak_ceiling_limits_gain(app_dir, config_path, upload_dir):
         wav.setsampwidth(2)
         wav.setframerate(8000)
         wav.writeframes(bytes(frames))
-    reply = _upload("NSH", base64.b64encode(buf.getvalue()).decode())
+    reply = _upload("default", base64.b64encode(buf.getvalue()).decode())
     assert "limited by peak" in reply["note"]
-    _, peak = _stored_levels(upload_dir / "NSH.wav")
+    _, peak = _stored_levels(upload_dir / "_default.wav")
     assert peak <= audio_normalize.PEAK_CEILING_DBFS + 0.1
 
 
@@ -1641,19 +1624,19 @@ def test_upload_horn_silent_file_is_stored_unchanged(app_dir, config_path, uploa
     import base64
 
     data = _wav_b64()
-    reply = _upload("NSH", data)
+    reply = _upload("default", data)
     assert reply["gain_db"] is None and "silent" in reply["note"]
-    assert (upload_dir / "NSH.wav").read_bytes() == base64.b64decode(data)
+    assert (upload_dir / "_default.wav").read_bytes() == base64.b64decode(data)
 
 
 def test_upload_horn_rejects_over_long_clip(app_dir, config_path, upload_dir):
-    reply = _upload("NSH", _tone_b64(3000, seconds=31))
+    reply = _upload("default", _tone_b64(3000, seconds=31))
     assert reply["type"] == "error" and "too long" in reply["message"]
     assert not upload_dir.exists()
 
 
 def test_upload_horn_accepts_a_clip_up_to_30_seconds(app_dir, config_path, upload_dir):
-    reply = _upload("NSH", _tone_b64(3000, seconds=29))
+    reply = _upload("default", _tone_b64(3000, seconds=29))
     assert reply["type"] == "horn_uploaded"
 
 
@@ -1665,14 +1648,14 @@ def test_upload_horn_rejects_a_corrupt_mp3(app_dir, config_path, upload_dir, mon
     monkeypatch.setattr(
         audio_normalize, "_run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, b"", b"")
     )
-    reply = _upload("NSH", _mp3_b64())
+    reply = _upload("default", _mp3_b64())
     assert reply["type"] == "error" and "decode" in reply["message"]
     assert not upload_dir.exists()
 
 
 def test_upload_horn_rejects_oversize(app_dir, config_path, upload_dir, monkeypatch):
     monkeypatch.setattr(admin_server, "HORN_MAX_BYTES", 100)
-    assert "too large" in _upload("NSH", _wav_b64(frames=500))["message"]
+    assert "too large" in _upload("default", _wav_b64(frames=500))["message"]
     assert not upload_dir.exists()
 
 
@@ -1691,7 +1674,8 @@ def test_sends_an_empty_horn_list_on_connect_with_no_uploads(app_dir, config_pat
 def test_sends_the_current_horn_list_on_connect(app_dir, config_path, upload_dir):
     upload_dir.mkdir()
     (upload_dir / "_default.mp3").write_bytes(b"x")
-    (upload_dir / "NSH.wav").write_bytes(b"x")
+    (upload_dir / "_ding.wav").write_bytes(b"x")
+    (upload_dir / "NSH.wav").write_bytes(b"x")  # an old per-team upload: not offered any more
 
     async def scenario(client):
         await _skip_initial(client, n=9)
@@ -1702,7 +1686,7 @@ def test_sends_the_current_horn_list_on_connect(app_dir, config_path, upload_dir
         "type": "horn_list",
         "horns": [
             {"team": "default", "filename": "_default.mp3"},
-            {"team": "NSH", "filename": "NSH.wav"},
+            {"team": "ding", "filename": "_ding.wav"},
         ],
     }
 
@@ -1724,31 +1708,31 @@ def test_upload_horn_broadcasts_the_updated_list_to_the_uploading_client(
         await client.recv()  # dates
         await client.recv()  # college_teams
         await client.recv()  # stocks, the 17th and last
-        await client.send(json.dumps({"type": "upload_horn", "team": "NSH", "data": _wav_b64()}))
+        await client.send(
+            json.dumps({"type": "upload_horn", "team": "default", "data": _wav_b64()})
+        )
         ack = json.loads(await client.recv())
         after = json.loads(await client.recv())
         return before, ack, after
 
     before, ack, after = asyncio.run(_serve_and_run(scenario))
     assert before == {"type": "horn_list", "horns": []}
-    assert ack["type"] == "horn_uploaded" and ack["name"] == "NSH.wav"
-    assert after == {"type": "horn_list", "horns": [{"team": "NSH", "filename": "NSH.wav"}]}
+    assert ack["type"] == "horn_uploaded" and ack["name"] == "_default.wav"
+    assert after == {
+        "type": "horn_list",
+        "horns": [{"team": "default", "filename": "_default.wav"}],
+    }
 
 
-def test_play_horn_plays_a_specific_teams_horn_not_just_the_favourites(
+def test_play_horn_plays_a_specific_slot_not_just_the_hockey_horn(
     app_dir, config_path, tmp_path, monkeypatch
 ):
-    """The favourite is NSH, but this asks for TOR's horn specifically --
-    proves play_horn answers "play this named horn", a different question
-    from _test_horn's "play whatever the favourite's own horn resolves to"."""
+    """play_horn answers "play this named slot": the NFL's touchdown, not the hockey horn."""
     horn_dir = tmp_path / "horns"
     horn_dir.mkdir()
-    (horn_dir / "TOR.wav").write_bytes(b"fake wav")
+    (horn_dir / "_football_td.wav").write_bytes(b"fake wav")
     (horn_dir / "_default.wav").write_bytes(b"fake wav")
-    config_path.write_text(
-        f'[audio]\nenabled = true\nhorn_dir = "{horn_dir}"\n'
-        '[[teams]]\nsport = "hockey"\nteam = "NSH"\n'
-    )
+    config_path.write_text(f'[audio]\nenabled = true\nhorn_dir = "{horn_dir}"\n')
     calls = []
     monkeypatch.setattr(
         admin_server.GoalHornPlayer, "_popen", staticmethod(lambda cmd: calls.append(cmd))
@@ -1757,17 +1741,17 @@ def test_play_horn_plays_a_specific_teams_horn_not_just_the_favourites(
 
     async def scenario(client):
         await _skip_initial(client)
-        await client.send(json.dumps({"type": "play_horn", "team": "TOR"}))
+        await client.send(json.dumps({"type": "play_horn", "team": "fb_td"}))
         return await client.recv()
 
     received = asyncio.run(_serve_and_run(scenario))
     assert json.loads(received) == {
         "type": "horn_played",
-        "team": "TOR",
+        "team": "fb_td",
         "played": True,
         "reason": "",
     }
-    assert len(calls) == 1 and calls[0][-1].endswith("TOR.wav")
+    assert len(calls) == 1 and calls[0][-1].endswith("_football_td.wav")
 
 
 def test_play_horn_default_plays_the_default_stem_not_a_literal_default_file(
@@ -1834,13 +1818,13 @@ def test_play_horn_reports_not_played_when_audio_disabled(app_dir, config_path):
 
     async def scenario(client):
         await _skip_initial(client)
-        await client.send(json.dumps({"type": "play_horn", "team": "NSH"}))
+        await client.send(json.dumps({"type": "play_horn", "team": "default"}))
         return await client.recv()
 
     received = asyncio.run(_serve_and_run(scenario))
     message = json.loads(received)
     assert message["type"] == "horn_played"
-    assert message["team"] == "NSH"
+    assert message["team"] == "default"
     assert message["played"] is False
     assert "disabled" in message["reason"]
 
@@ -1866,13 +1850,13 @@ def test_play_horn_reports_no_file_found_distinct_from_disabled(
 
     async def scenario(client):
         await _skip_initial(client)
-        await client.send(json.dumps({"type": "play_horn", "team": "NSH"}))
+        await client.send(json.dumps({"type": "play_horn", "team": "default"}))
         return await client.recv()
 
     received = asyncio.run(_serve_and_run(scenario))
     message = json.loads(received)
     assert message["played"] is False
-    assert "No horn file found" in message["reason"]
+    assert "No sound file found" in message["reason"]
     assert "disabled" not in message["reason"]
 
 
@@ -1885,7 +1869,7 @@ def test_play_horn_reports_launch_failure_distinct_from_disabled_and_missing(
     PATH -- while verifying #213 live)."""
     horn_dir = tmp_path / "horns"
     horn_dir.mkdir()
-    (horn_dir / "NSH.wav").write_bytes(b"fake wav")
+    (horn_dir / "_default.wav").write_bytes(b"fake wav")
     config_path.write_text(f'[audio]\nenabled = true\nhorn_dir = "{horn_dir}"\n')
     monkeypatch.setattr(admin_server.GoalHornPlayer, "_amixer", staticmethod(lambda cmd: True))
 
@@ -1896,17 +1880,17 @@ def test_play_horn_reports_launch_failure_distinct_from_disabled_and_missing(
 
     async def scenario(client):
         await _skip_initial(client)
-        await client.send(json.dumps({"type": "play_horn", "team": "NSH"}))
+        await client.send(json.dumps({"type": "play_horn", "team": "default"}))
         return await client.recv()
 
     received = asyncio.run(_serve_and_run(scenario))
     message = json.loads(received)
     assert message["played"] is False
     assert "player command" in message["reason"]
-    assert "disabled" not in message["reason"] and "No horn file" not in message["reason"]
+    assert "disabled" not in message["reason"] and "No sound file" not in message["reason"]
 
 
-@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", None, 5])
+@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah", "fb_td:BUF", None, 5])
 def test_play_horn_rejects_unknown_team(app_dir, config_path, team):
     async def scenario(client):
         await _skip_initial(client)
@@ -1921,7 +1905,7 @@ def test_play_horn_rejects_unknown_team(app_dir, config_path, team):
 def test_delete_horn_removes_the_file_and_broadcasts_the_updated_list(
     app_dir, config_path, upload_dir
 ):
-    _upload("NSH", _wav_b64())
+    _upload("default", _wav_b64())
 
     async def scenario(client):
         await _skip_initial(client, n=9)  # up to but not including horn_list
@@ -1933,16 +1917,19 @@ def test_delete_horn_removes_the_file_and_broadcasts_the_updated_list(
         await client.recv()  # dates
         await client.recv()  # college_teams
         await client.recv()  # stocks, the 17th and last
-        await client.send(json.dumps({"type": "delete_horn", "team": "NSH"}))
+        await client.send(json.dumps({"type": "delete_horn", "team": "default"}))
         ack = json.loads(await client.recv())
         after = json.loads(await client.recv())
         return before, ack, after
 
     before, ack, after = asyncio.run(_serve_and_run(scenario))
-    assert before == {"type": "horn_list", "horns": [{"team": "NSH", "filename": "NSH.wav"}]}
-    assert ack == {"type": "horn_deleted", "team": "NSH"}
+    assert before == {
+        "type": "horn_list",
+        "horns": [{"team": "default", "filename": "_default.wav"}],
+    }
+    assert ack == {"type": "horn_deleted", "team": "default"}
     assert after == {"type": "horn_list", "horns": []}
-    assert not (upload_dir / "NSH.wav").exists()
+    assert not (upload_dir / "_default.wav").exists()
 
 
 def test_delete_horn_reverts_playback_to_the_shipped_default(app_dir, config_path, upload_dir):
@@ -1952,7 +1939,7 @@ def test_delete_horn_reverts_playback_to_the_shipped_default(app_dir, config_pat
     _upload("default", _wav_b64())
     from scoreboard.audio import GoalHornPlayer
 
-    assert GoalHornPlayer.default().path_for("TOR") == upload_dir / "_default.wav"
+    assert GoalHornPlayer.default().path_for() == upload_dir / "_default.wav"
 
     async def scenario(client):
         await _skip_initial(client, n=9)  # up to but not including horn_list
@@ -1969,10 +1956,10 @@ def test_delete_horn_reverts_playback_to_the_shipped_default(app_dir, config_pat
 
     received = asyncio.run(_serve_and_run(scenario))
     assert json.loads(received) == {"type": "horn_deleted", "team": "default"}
-    assert GoalHornPlayer.default().path_for("TOR") != upload_dir / "_default.wav"
+    assert GoalHornPlayer.default().path_for() != upload_dir / "_default.wav"
 
 
-@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", None, 5])
+@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah", "fb_td:BUF", None, 5])
 def test_delete_horn_rejects_unknown_team(app_dir, config_path, upload_dir, team):
     async def scenario(client):
         await _skip_initial(client)
@@ -1987,21 +1974,16 @@ def test_delete_horn_rejects_unknown_team(app_dir, config_path, upload_dir, team
 @pytest.mark.parametrize(
     ("team", "data", "filename"),
     [
-        ("NSH", _wav_b64(), "NSH.wav"),
-        ("NSH", _mp3_b64(), "NSH.mp3"),
-        ("default", _wav_b64(), "default-horn.wav"),
-        ("wah_wah", _wav_b64(), "wah-wah.wav"),
+        ("default", _wav_b64(), "hockey-horn.wav"),
+        ("ding", _wav_b64(), "secondary-sound.wav"),
+        ("fb_fg", _wav_b64(), "football-field-goal.wav"),
+        ("cfb_td", _wav_b64(), "college-touchdown.wav"),
     ],
 )
 def test_download_horn_round_trips_the_upload_byte_for_byte(
     app_dir, config_path, upload_dir, team, data, filename
 ):
-    if filename.endswith(".mp3"):
-        # Uploads are WAV-only since #322; an MP3 is one stored before that.
-        upload_dir.mkdir()
-        (upload_dir / filename).write_bytes(base64.b64decode(data))
-    else:
-        _upload(team, data)
+    _upload(team, data)
 
     async def scenario(client):
         await _skip_initial(client)
@@ -2017,14 +1999,14 @@ def test_download_horn_round_trips_the_upload_byte_for_byte(
 def test_download_horn_without_an_upload_is_an_error(app_dir, config_path, upload_dir):
     async def scenario(client):
         await _skip_initial(client)
-        await client.send(json.dumps({"type": "download_horn", "team": "NSH"}))
+        await client.send(json.dumps({"type": "download_horn", "team": "default"}))
         return await client.recv()
 
     message = json.loads(asyncio.run(_serve_and_run(scenario)))
     assert message["type"] == "error" and message["section"] == "horn_action"
 
 
-@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", None, 5])
+@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah", "fb_td:BUF", None, 5])
 def test_download_horn_rejects_unknown_team(app_dir, config_path, upload_dir, team):
     async def scenario(client):
         await _skip_initial(client)
@@ -2298,7 +2280,7 @@ def test_upload_horn_ding_overrides_the_shipped_ding(app_dir, config_path, uploa
 
     assert GoalHornPlayer.default().ding_path() == upload_dir / "_ding.wav"
     assert {"team": "ding", "filename": "_ding.wav"} in admin_server._list_uploaded_horns()
-    assert GoalHornPlayer.default().path_for("TOR") != upload_dir / "_ding.wav"
+    assert GoalHornPlayer.default().path_for() != upload_dir / "_ding.wav"
 
 
 def test_play_horn_ding_plays_even_with_the_setting_off(
@@ -2695,16 +2677,16 @@ def test_upload_football_sounds_are_stored_apart_from_the_hockey_horn(
     app_dir, config_path, upload_dir
 ):
     assert _upload("fb_td", _wav_b64())["name"] == "_football_td.wav"
-    assert _upload("fb_fg:BUF", _wav_b64())["name"] == "football_BUF_fg.wav"
-    assert not (upload_dir / "BUF.wav").exists()
+    assert _upload("fb_fg", _wav_b64())["name"] == "_football_fg.wav"
     listed = admin_server._list_uploaded_horns()
     assert {"team": "fb_td", "filename": "_football_td.wav"} in listed
-    assert {"team": "fb_fg:BUF", "filename": "football_BUF_fg.wav"} in listed
+    assert {"team": "fb_fg", "filename": "_football_fg.wav"} in listed
     from scoreboard.audio import GoalHornPlayer
 
     player = GoalHornPlayer.default()
-    assert player.football_path("DAL", "td") == upload_dir / "_football_td.wav"
-    assert player.football_path("BUF", "fg") == upload_dir / "football_BUF_fg.wav"
+    assert player.football_path("td") == upload_dir / "_football_td.wav"
+    assert player.football_path("fg") == upload_dir / "_football_fg.wav"
+    assert player.path_for() != upload_dir / "_football_td.wav"
 
 
 def test_the_college_my_team_slots_upload_list_and_are_found_by_the_player(
@@ -2719,8 +2701,8 @@ def test_the_college_my_team_slots_upload_list_and_are_found_by_the_player(
     from scoreboard.audio import GoalHornPlayer
 
     player = GoalHornPlayer.default()
-    assert player.football_path("SC", "td", college=True) == upload_dir / "_college_td.wav"
-    assert player.football_path("SC", "td") != upload_dir / "_college_td.wav", "NFL never uses it"
+    assert player.football_path("td", college=True) == upload_dir / "_college_td.wav"
+    assert player.football_path("td") != upload_dir / "_college_td.wav", "NFL never uses it"
     assert admin_server._delete_horn("cfb_td") is True
     assert not (upload_dir / "_college_td.wav").exists()
 

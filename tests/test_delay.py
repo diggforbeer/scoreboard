@@ -96,7 +96,7 @@ def test_goal_horn_screen_and_score_all_wait_for_the_delay(fake_backend):
 
     clock.advance(seconds=1)
     app.draw()  # the loop's own tick drains what has come due
-    assert app.horn.calls == [FAV]
+    assert app.horn.calls == ["horn"]
     assert app.games[0].home.score == 1
     assert scene(app) == ("goal", 1)
 
@@ -121,7 +121,7 @@ def test_no_delay_applies_immediately(fake_backend):
     app, clock, client = live_day(fake_backend, 0)
     client.today[0] = score(client.today[0], home=1)
     tick(app, clock, seconds=15)
-    assert app.horn.calls == [FAV]
+    assert app.horn.calls == ["horn"]
     assert app.games[0].home.score == 1
 
 
