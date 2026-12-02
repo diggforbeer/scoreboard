@@ -3010,8 +3010,8 @@ def test_the_streaker_really_draws(day):
     assert app.matrix.swaps >= 2
 
 
-def test_college_cues_play_the_ding_and_the_wah_wah_unless_muted(day):
-    """#612: a role cue reaches the shared ding / wah-wah, through the button mute."""
+def test_college_cues_play_the_one_secondary_sound_unless_muted(day):
+    """#612: a followed team's score and the opponent's share the ding, through the mute."""
     from scoreboard.football.events import Scope, Touchdown
     from test_football_events import make_play
 
@@ -3020,7 +3020,7 @@ def test_college_cues_play_the_ding_and_the_wah_wah_unless_muted(day):
     common = {"play": play, "game_id": 1, "team": "NYG", "scope": Scope.QUICK}
     app._on_football_sound(Touchdown(**common, cue="ding"), True)
     app._on_football_sound(Touchdown(**common, cue="wah_wah"), True)
-    assert (app.horn.ding_calls, app.horn.wah_wah_calls, app.horn.football_calls) == (1, 1, [])
+    assert (app.horn.ding_calls, app.horn.wah_wah_calls, app.horn.football_calls) == (2, 0, [])
     app._horn_muted_until = app.monotonic() + 3600
     app._on_football_sound(Touchdown(**common, cue="ding"), True)
-    assert app.horn.ding_calls == 1
+    assert app.horn.ding_calls == 2

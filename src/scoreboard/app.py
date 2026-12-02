@@ -1072,11 +1072,9 @@ class ScoreboardApp:
             log.info("Sounds muted by button press; not playing the football sound")
             return
         if event.cue:
-            # #612: the college ding and wah-wah share hockey's files and switches.
-            if event.cue == "ding":
-                self.horn.play_ding()
-            else:
-                self.horn.play_wah_wah()
+            # #612: one "secondary" sound for everyone but the lead team (a followed team's score
+            # or the opponent's), the shared ding and its switch; no separate wah-wah.
+            self.horn.play_ding()
             return
         self.horn.play_football(event.team, kind, college)
 
