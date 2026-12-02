@@ -172,6 +172,7 @@ class Director:
         on_sound: Callable[[Event], None] | None = None,
         scores_only: bool = False,
         stats_at_timeouts: bool = False,
+        role_sounds: bool = False,
     ) -> None:
         #: College football shows scores and major events, not every play (the owner's call, as
         #: hockey does): only a score's celebration and detail, and a reversal of one, are staged.
@@ -190,7 +191,7 @@ class Director:
         self._last_break: dict[int, tuple] = {}
         self._monotonic = monotonic
         self._timings = timings or Timings
-        self.detector = EventDetector(football)
+        self.detector = EventDetector(football, role_sounds=role_sounds)
         self.reversals = ReversalDetector(self.detector)
         self.watcher = PlayWatcher(monotonic, delay_seconds, utc_now, on_applied=self._applied)
         self._games: dict[int, FbGame] = {}
@@ -382,9 +383,10 @@ class Director:
         events = self.detector.on_shown(game, shown)
         if self._on_sound is not None:
             for event in events:
-                if event.sound:
+                if event.sound or event.cue:
                     self._on_sound(event)
-        already = self.reversals.remember_all(events)
+        # A sound-only event (an opponent's score) has no screen to take back.
+        already = self.reversals.remember_all([e for e in events if e.scope != Scope.SILENT])
         undone = {r.original.play.id for r in already}
         people = self._people(game, play)
 
@@ -410,7 +412,7 @@ class Director:
                 out.append(stage(EVENT, timings.cointoss, event))
         # A made field goal's kick animation knows how it was scored (its scope), so the plain
         # kick of a team nobody follows can be dimmer than the favourite's (#392).
-        kick = next((e for e in own if isinstance(e, FieldGoal)), None)
+        kick = next((e for e in own if isinstance(e, FieldGoal) and e.scope != Scope.SILENT), None)
         seconds = timings.fg_miss if kick is not None and not kick.made else None
         out.append(stage(PLAY, seconds or animation_seconds(play, timings.play), kick))
         for event in own:

@@ -268,6 +268,7 @@ class FootballMode:
             on_sound=self._on_sound,
             scores_only=self.league == LEAGUE_COLLEGE,
             stats_at_timeouts=self.league == LEAGUE_COLLEGE,
+            role_sounds=self.league == LEAGUE_COLLEGE,
         )
 
     def request_clear(self, scope: str) -> None:

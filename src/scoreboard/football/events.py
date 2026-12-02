@@ -49,6 +49,7 @@ class Scope(StrEnum):
     FULL = "full"  #: the favourite: the full celebration or alert
     QUICK = "quick"  #: a followed team: the quick version
     PLAIN = "plain"  #: shown, but not as a celebration: a field goal by a team nobody follows
+    SILENT = "silent"  #: no screen at all, only a sound cue (an opponent's score, college #612)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -60,6 +61,9 @@ class Event:
     scope: Scope
     #: Only the favourite's touchdown and made field goal carry a sound (to start).
     sound: bool = False
+    #: A role sound beside ``sound`` (#612, college only): ``ding`` when a followed team scores,
+    #: ``wah_wah`` when the lead team's opponent does. Empty for everything else.
+    cue: str = ""
     #: The score after the play.
     away_score: int = 0
     home_score: int = 0
@@ -132,10 +136,12 @@ _SCRIMMAGE = frozenset(
 
 
 class EventDetector:
-    def __init__(self, football: Callable[[], FootballConfig]) -> None:
+    def __init__(self, football: Callable[[], FootballConfig], role_sounds: bool = False) -> None:
         """``football`` returns the live ``[football]`` settings, read at each play, so a
-        change of favourite or followed teams applies to the very next play."""
+        change of favourite or followed teams applies to the very next play. ``role_sounds``
+        (college, #612) also marks the followed-team ding and the opponent's wah-wah."""
         self._football = football
+        self._role_sounds = role_sounds
         self._scores: dict[int, tuple[int, int]] = {}
         self._toss_done: set[int] = set()
 
@@ -243,22 +249,42 @@ class EventDetector:
         info = play.info
         if play.kind == PlayKind.FIELD_GOAL_GOOD:
             scope = _field_goal_scope(team, game, cfg, made=True)
+            cue = self._cue(team, game, cfg)
+            if scope is None and cue:
+                scope = Scope.SILENT
             if scope is None:
                 return None
             return FieldGoal(
-                **common, scope=scope, sound=_favourite_sound(team, scope, cfg),
+                **common, scope=scope, sound=_favourite_sound(team, scope, cfg), cue=cue,
                 made=True, yards=info.fg_yards,
             )  # fmt: skip
         scope = _score_scope(team, game, cfg)
+        cue = self._cue(team, game, cfg) if play.is_touchdown else ""
+        if scope is None and cue:
+            scope = Scope.SILENT
         if scope is None:
             return None
         if play.is_touchdown:
             via = _TD_VIA.get(play.kind) or ("return" if play.kind != PlayKind.UNKNOWN else "")
             return Touchdown(
-                **common, scope=scope, sound=_favourite_sound(team, scope, cfg),
+                **common, scope=scope, sound=_favourite_sound(team, scope, cfg), cue=cue,
                 via=via, extra_point=info.extra_point, two_point=info.two_point,
             )  # fmt: skip
         return GenericScore(**common, scope=scope)
+
+    def _cue(self, team: str, game: FbGame, cfg) -> str:
+        """The role sound of a touchdown or made field goal by ``team`` (#612, college only).
+
+        The lead team's own score has the "my team" slot, not a cue. Anyone else in the lead
+        team's game is its opponent (a followed team scoring on it gets the wah-wah, never the
+        ding, as in hockey); a followed team elsewhere gets the ding.
+        """
+        horn = getattr(cfg, "horn_team", None)
+        if not self._role_sounds or not horn or team == horn:
+            return ""
+        if game.involves(horn):
+            return "wah_wah"
+        return "ding" if team in cfg.followed_teams else ""
 
     def _field_goal_miss(
         self, game: FbGame, play: Play, before: tuple[int, int], cfg

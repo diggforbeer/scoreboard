@@ -587,3 +587,58 @@ def test_the_plain_settings_still_give_the_favourite_the_horn():
     det, game, _ = detector("NYG")
     td = one(run(det, game, make_play(1, "rush_td_pat", score=(0, 7), off="NYG")))
     assert td.sound is True
+
+
+# -- college role sounds: the ding and the wah-wah (#612) ----------------------------------------
+
+
+def _roles(favourite, follow, horn, role_sounds=True):
+    from scoreboard.priority import TeamView
+
+    cfg = TeamView(FootballConfig(), favourite, follow, horn)
+    det = EventDetector(lambda: cfg, role_sounds=role_sounds)
+    game = make_game()  # WSH at NYG
+    det.seed(game.id, None)
+    return det, game
+
+
+def test_the_lead_teams_own_score_is_the_my_team_slot_not_a_cue():
+    det, game = _roles("NYG", ["DAL"], "NYG")
+    td = one(run(det, game, make_play(1, "rush_td_pat", score=(0, 7), off="NYG")))
+    assert (td.sound, td.cue) == (True, "")
+
+
+def test_the_opponent_of_the_lead_team_gets_a_silent_wah_wah_cue():
+    det, game = _roles("NYG", ["DAL"], "NYG")
+    td = one(run(det, game, make_play(1, "rush_td_pat", score=(7, 0), off="WSH")))
+    assert (td.team, td.scope, td.sound, td.cue) == ("WSH", Scope.SILENT, False, "wah_wah")
+    kick = one(run(det, game, make_play(2, "fg_good", score=(10, 0), off="WSH")))
+    assert (kick.scope, kick.cue) == (Scope.PLAIN, "wah_wah")  # its kick still shows plainly
+
+
+def test_a_followed_team_scoring_on_the_lead_team_is_the_opponent_never_the_ding():
+    det, game = _roles("NYG", ["WSH"], "NYG")
+    td = one(run(det, game, make_play(1, "rush_td_pat", score=(7, 0), off="WSH")))
+    assert td.cue == "wah_wah"
+
+
+def test_a_followed_team_elsewhere_gets_the_ding():
+    det, _ = _roles("NYG", ["DAL"], "NYG")
+    elsewhere = make_game("DAL", "PHI", game_id=2)
+    det.seed(elsewhere.id, None)
+    td = one(run(det, elsewhere, make_play(1, "rush_td_pat", score=(7, 0), off="DAL")))
+    assert (td.scope, td.cue) == (Scope.QUICK, "ding")
+    kick = one(run(det, elsewhere, make_play(2, "fg_good", score=(10, 0), off="DAL")))
+    assert kick.cue == "ding"
+
+
+def test_an_unlisted_game_and_an_ordinary_score_have_no_cue():
+    det, _ = _roles("NYG", ["DAL"], "NYG")
+    other = make_game("KC", "PHI", game_id=3)
+    det.seed(other.id, None)
+    assert run(det, other, make_play(1, "rush_td_pat", score=(7, 0), off="KC")) == []
+
+
+def test_without_role_sounds_the_nfl_behaves_as_before():
+    det, game = _roles("NYG", ["DAL"], "NYG", role_sounds=False)
+    assert run(det, game, make_play(1, "rush_td_pat", score=(7, 0), off="WSH")) == []

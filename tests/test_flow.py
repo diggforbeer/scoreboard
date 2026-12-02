@@ -3008,3 +3008,19 @@ def test_the_streaker_really_draws(day):
     clock.advance(seconds=1.5)
     app.draw_scene(Scene("game", client.today[1]))
     assert app.matrix.swaps >= 2
+
+
+def test_college_cues_play_the_ding_and_the_wah_wah_unless_muted(day):
+    """#612: a role cue reaches the shared ding / wah-wah, through the button mute."""
+    from scoreboard.football.events import Scope, Touchdown
+    from test_football_events import make_play
+
+    app, _clock, _client = day
+    play = make_play(2, "rush_td_pat", score=(0, 7), off="NYG")
+    common = {"play": play, "game_id": 1, "team": "NYG", "scope": Scope.QUICK}
+    app._on_football_sound(Touchdown(**common, cue="ding"), True)
+    app._on_football_sound(Touchdown(**common, cue="wah_wah"), True)
+    assert (app.horn.ding_calls, app.horn.wah_wah_calls, app.horn.football_calls) == (1, 1, [])
+    app._horn_muted_until = app.monotonic() + 3600
+    app._on_football_sound(Touchdown(**common, cue="ding"), True)
+    assert app.horn.ding_calls == 1

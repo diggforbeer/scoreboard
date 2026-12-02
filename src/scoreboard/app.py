@@ -1067,9 +1067,16 @@ class ScoreboardApp:
         """The lead football team's touchdown or made field goal (#517): its own sound, else the
         default. Same rules as the hockey horn: the audio switch, volume and button mute apply."""
         kind = "td" if isinstance(event, Touchdown) else "fg"
-        log.info("Football %s sound: %s", kind, event.team)
+        log.info("Football %s sound: %s %s", kind, event.team, event.cue)
         if self._horn_muted():
             log.info("Sounds muted by button press; not playing the football sound")
+            return
+        if event.cue:
+            # #612: the college ding and wah-wah share hockey's files and switches.
+            if event.cue == "ding":
+                self.horn.play_ding()
+            else:
+                self.horn.play_wah_wah()
             return
         self.horn.play_football(event.team, kind, college)
 
