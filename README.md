@@ -54,7 +54,7 @@
 | src/scoreboard/display/matrix.py                  |       43 |        0 |    100% |           |
 | src/scoreboard/display/mirror.py                  |      148 |        4 |     97% |98, 126, 176, 197 |
 | src/scoreboard/display/penalty.py                 |      118 |        1 |     99% |       126 |
-| src/scoreboard/display/renderer.py                |      935 |        4 |     99% |642, 1227, 1262, 1781 |
+| src/scoreboard/display/renderer.py                |      935 |        4 |     99% |642, 1227, 1262, 1783 |
 | src/scoreboard/display/shotmap.py                 |       86 |        0 |    100% |           |
 | src/scoreboard/display/software.py                |       78 |        4 |     95% |79, 90-91, 124 |
 | src/scoreboard/display/streaker.py                |       35 |        0 |    100% |           |
