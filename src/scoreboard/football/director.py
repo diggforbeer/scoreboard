@@ -382,7 +382,7 @@ class Director:
         events = self.detector.on_shown(game, shown)
         if self._on_sound is not None:
             for event in events:
-                if event.sound:
+                if event.sound or event.cue:
                     self._on_sound(event)
         already = self.reversals.remember_all(events)
         undone = {r.original.play.id for r in already}
@@ -410,7 +410,7 @@ class Director:
                 out.append(stage(EVENT, timings.cointoss, event))
         # A made field goal's kick animation knows how it was scored (its scope), so the plain
         # kick of a team nobody follows can be dimmer than the favourite's (#392).
-        kick = next((e for e in own if isinstance(e, FieldGoal)), None)
+        kick = next((e for e in own if isinstance(e, FieldGoal) and e.scope != Scope.SILENT), None)
         seconds = timings.fg_miss if kick is not None and not kick.made else None
         out.append(stage(PLAY, seconds or animation_seconds(play, timings.play), kick))
         for event in own:

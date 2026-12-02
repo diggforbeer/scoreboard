@@ -32,7 +32,16 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
-from .events import Event, EventDetector, FieldGoal, GenericScore, ScoreEvent, Touchdown, Turnover
+from .events import (
+    Event,
+    EventDetector,
+    FieldGoal,
+    GenericScore,
+    Scope,
+    ScoreEvent,
+    Touchdown,
+    Turnover,
+)
 from .models import FbGame, Play
 from .playtext import Review
 
@@ -96,6 +105,8 @@ class ReversalDetector:
             return None
         if isinstance(event, FieldGoal) and not event.made:
             return None
+        if event.scope == Scope.SILENT:
+            return None  # a sound-only cue (an opponent's score) has no screen to take back
         self._celebrated.setdefault(event.game_id, {})[event.play.id] = event
         latest = self._latest.get(event.game_id, {}).get(event.play.id)
         if latest is not None:

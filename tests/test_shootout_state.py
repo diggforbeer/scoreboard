@@ -287,14 +287,14 @@ def settle(app, clock, client, live, *, home=None, away=None, state="LIVE") -> N
 def test_favourite_shootout_win_plays_the_horn_but_keeps_the_grid(so_win):
     app, clock, client, live = so_win
     settle(app, clock, client, live, home=3)
-    assert app.horn.calls == [FAV]
+    assert app.horn.calls == ["horn"]
     assert app.select_scene().kind == "game"
 
 
 def test_the_grid_stays_when_the_game_is_already_final(so_win):
     app, clock, client, live = so_win
     settle(app, clock, client, live, home=3, state="OFF")
-    assert app.horn.calls == [FAV]
+    assert app.horn.calls == ["horn"]
     assert app.select_scene().kind == "game"
 
 
@@ -344,5 +344,5 @@ def test_regulation_and_overtime_goals_still_show_the_goal_scene(fake_backend, p
     app.refresh()
     client.today = [score(live, home=1)]
     tick(app, clock, seconds=10)
-    assert app.horn.calls == [FAV]
+    assert app.horn.calls == ["horn"]
     assert app.select_scene().kind == "goal"

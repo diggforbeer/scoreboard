@@ -591,8 +591,7 @@ for the local network, so don't port-forward it. Four tabs:
   switch for demo mode (loops every screen above with made-up data), the
   **Live view**, and the config cards: Scoreboard, Panel, Idle rotation,
   Status page, Night mode, Wi-Fi, Software update and Reboot / Shut down.
-- **Audio:** the horn settings and custom horns, plus the wah-wah and
-  followed-team ding.
+- **Audio:** the sound settings and the primary and secondary sounds.
 - **Holiday Cheer:** which holidays are on, and how often the fly-by runs.
 - **Logs:** the board's journal, streamed while the tab is open.
 

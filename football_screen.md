@@ -1432,47 +1432,39 @@ the deferred pace question) is where motion gets judged.
 
 ## Sounds
 
-Decided by the owner: to start, sounds only for **touchdowns** and **field goals**,
-and **per team**. Nothing else makes a sound: not the coin toss, interceptions,
-fumbles, missed field goals, reversals, kickoffs or any other play. More can be
-added later.
+Decided by the owner: sounds only for **touchdowns** and **field goals**. Nothing else makes a
+sound: not the coin toss, interceptions, fumbles, missed field goals, reversals, kickoffs or any
+other play. More can be added later.
 
-- **Two sound slots per team:** a touchdown sound and a field-goal sound. Each football
-  team can have its own pair, like the hockey's per-team horns, plus a **default**
-  touchdown sound and a default field-goal sound used when a team has no file of
-  its own.
-- **Who triggers them:** the favourite's own scores, the same moment the celebration
-  is detected (not when the screen appears), and whatever is on screen. Opponents'
-  scores are silent: the hockey's wah-wah has no counterpart here. Followed teams are
-  silent by default (see the open question).
-- **Stored apart from the hockey horns.** football and hockey abbreviations overlap (`BUF`,
-  `CAR`, `DAL`, `DET`, `MIN` and more), so the football files live in their own folder
-  or carry an `football` prefix. Proposed: `football/{ABBR}_td.wav`, `football/{ABBR}_fg.wav`,
-  `football/_td.wav`, `football/_fg.wav`. The same upload directory and the same lookup
-  order as the hockey horns (uploads before shipped files).
-- **Admin page:** in football mode the Audio tab shows the touchdown and field-goal
-  slots per team, with upload, Play and Delete like the hockey horns. Uploads are
-  normalised the same way (RMS match, mono, WAV).
-- **Existing controls apply:** the `audio` enabled switch, the volume, and the
-  physical button's mute all silence them, as they do the hockey horn.
-- **Shipped defaults:** a default touchdown sound and field-goal sound have to
-  exist so a board makes a noise before anyone uploads. Generated like the hockey
-  default horn, with no third-party audio committed. Team-specific files are a
-  user drop-in, never committed.
+**Roles, not teams (#612, owner's call, 2026-11-22 and 2026-12-02).** Sounds hang on a role in the
+ranked list, never on a team name, for the NFL, college football and hockey alike:
+
+- **Primary:** a touchdown sound and a field-goal sound for whoever the sport's lead team is
+  (`_football_td` / `_football_fg` for the NFL, `_college_td` / `_college_fg` for college; the
+  hockey horn is `_default`). Changing the favourite needs no new upload, and nothing asks.
+- **Secondary:** one sound (`_ding`, `[audio] ding`) for every other score: a followed team's
+  touchdown or made field goal in a game the lead team is not in, and the lead team's opponent's
+  in its own game (a followed team scoring on it too). They are not broken out any further.
+- **Per-team files are retired** (`football_{ABBR}_td.wav`, hockey `{ABBR}.wav`): ignored if a board
+  still has them, and no longer offered on the Audio tab. The wah-wah file and `[audio] wah_wah`
+  setting are gone too (merged into the secondary).
+- **Who triggers them:** the same moment the celebration is detected (not when the screen
+  appears), after the broadcast delay, whatever is on screen. The opponent's score has no screen
+  (`Scope.SILENT`): only the cue.
+- **Existing controls apply:** the `audio` enabled switch, the volume, the secondary's own switch
+  and the physical button's mute.
+- **Shipped defaults** (`scripts/make_football_sounds.py`, `make_ding.py`, committed in
+  `assets/horns/`) so a board makes a noise before anyone uploads. Generated, no third-party audio.
 - **A reversed score:** the sound has already played and cannot be taken back
   (see "Reviews and reversals").
 - **Not verified on hardware** (the same caveat as the hockey audio): USB audio and
   its timing against the panel.
 
-**Built (#517).** Files are flat, not in a subfolder, so uploads, the bundle and the image need
-no new directory: `football_{ABBR}_td.wav` / `football_{ABBR}_fg.wav` and the defaults
-`_football_td.wav` / `_football_fg.wav` (`scripts/make_football_sounds.py`, committed in
-`assets/horns/`, installed by the image layer). `Director._build_all` calls its `on_sound` hook for
-each event with `sound` set, the moment the play is applied (after the broadcast delay, whatever is
-on screen); the app's `_on_football_sound` honours the button mute and calls
-`GoalHornPlayer.play_football(team, kind)`. The Audio tab's upload list has football optgroups; the
-admin keys are `fb_td`, `fb_fg`, `fb_td:BUF`, `fb_fg:BUF`. The lead football team only (the flag
-follows `horn_team`); the followed-team question above is still deferred.
+**Built (#517, #612).** Files are flat in the horn directory. `Director._build_all` calls its
+`on_sound` hook for each event with `sound` (primary) or `cue` (secondary) set, the moment the play
+is applied; the app's `_on_football_sound` honours the button mute and plays
+`GoalHornPlayer.play_football(kind, college)` or `play_ding()`. The Audio tab lists six slots
+(`default`, `fb_td`, `fb_fg`, `cfb_td`, `cfb_fg`, `ding`), no team picker.
 
 ## Timing (proposed, tune on hardware)
 

@@ -354,7 +354,6 @@ class ScoreboardApp:
             horn_dir=settings.audio.horn_dir,
             enabled=settings.audio.enabled,
             volume=settings.audio.volume,
-            wah_wah=settings.audio.wah_wah,
             ding=settings.audio.ding,
         )
         # Only probe the I2C bus when the feature is actually on -- a board
@@ -1064,14 +1063,18 @@ class ScoreboardApp:
         )
 
     def _on_football_sound(self, event: FbEvent, college: bool = False) -> None:
-        """The lead football team's touchdown or made field goal (#517): its own sound, else the
-        default. Same rules as the hockey horn: the audio switch, volume and button mute apply."""
+        """The lead football team's touchdown or made field goal plays the primary sound; a
+        followed team's score or the lead team's opponent's plays the one secondary sound (#517,
+        #612). The audio switch, volume and button mute apply, as for the hockey horn."""
         kind = "td" if isinstance(event, Touchdown) else "fg"
-        log.info("Football %s sound: %s", kind, event.team)
+        log.info("Football %s sound: %s %s", kind, event.team, event.cue or "(primary)")
         if self._horn_muted():
             log.info("Sounds muted by button press; not playing the football sound")
             return
-        self.horn.play_football(event.team, kind, college)
+        if event.cue:
+            self.horn.play_ding()
+            return
+        self.horn.play_football(kind, college)
 
     def current_mode(self) -> str:
         """``hockey`` or ``football``: the one place that says which sport is running (#346)."""
@@ -1660,7 +1663,6 @@ class ScoreboardApp:
                 horn_dir=new_settings.audio.horn_dir,
                 enabled=new_settings.audio.enabled,
                 volume=new_settings.audio.volume,
-                wah_wah=new_settings.audio.wah_wah,
                 ding=new_settings.audio.ding,
             )
 
@@ -1832,7 +1834,7 @@ class ScoreboardApp:
             self._detect_opponent_goal(game)
 
     def _detect_opponent_goal(self, game: Game) -> None:
-        """The favourite's opponent scored in a live game: the "wah wah" (#307).
+        """The favourite's opponent scored in a live game: the secondary sound (#307, #612).
 
         Sound only: no goal screen, same as any non-favourite goal. Baselined
         on first sighting without firing, so a restart mid-game stays quiet;
@@ -1852,9 +1854,9 @@ class ScoreboardApp:
             return
         log.info("Opponent goal: %s (%d)", opponent.abbrev, opponent.score)
         if self._horn_muted():
-            log.info("Sounds muted by button press; not playing the wah wah")
+            log.info("Sounds muted by button press; not playing the secondary sound")
             return
-        self.horn.play_wah_wah()
+        self.horn.play_ding()
 
     def _on_goal(self, game: Game, team: str | None = None) -> None:
         """Show the goal scene; the horn is the lead team's (the favourite's, without a ranked
@@ -1883,7 +1885,7 @@ class ScoreboardApp:
         if self._horn_muted():
             log.info("Goal horn muted by button press; not playing")
             return
-        self.horn.play(team)
+        self.horn.play()
 
     def _horn_muted(self) -> bool:
         return self._horn_muted_until is not None and self.monotonic() < self._horn_muted_until

@@ -204,9 +204,8 @@ scores_grid = false         # with no favourite game up, show today's games four
 [audio]
 enabled = true
 device = ""                 # ALSA device, e.g. "plughw:1,0"; empty = aplay's default
-horn_dir = ""                # override the search path for {ABBR}.wav horn files
-ding = true                  # "ding" when one of your lower-ranked teams scores in a live game
-wah_wah = false              # sad-trombone "wah wah" when the other team scores (live game, favourite only)
+horn_dir = ""                # override the search path for the sound files
+ding = true                  # secondary sound when a lower-ranked team of yours, or the other team, scores
 
 [wifi]
 ssid = ""                    # leave empty if you're using wired ethernet instead
@@ -308,8 +307,8 @@ take turns, `rotate_seconds` each, with a quick look back at your
 favourite's score every cycle. When your favourite isn't playing, live
 followed games take equal turns. When a followed team scores, the board
 jumps straight to that game's GOAL screen (and the scorer after it) from
-whichever game was up. The horn still only plays for your favourite (a followed team's goal plays a
-short "ding" instead, `audio.ding`), and
+whichever game was up. The horn still only plays for your top team (a followed team's goal plays the secondary
+sound instead, `audio.ding`), and
 in your favourite's own game only its goals count: a followed team scoring
 against your favourite is never celebrated.
 Standings, leaders, the matchup and three stars stay your favourite's.
@@ -346,18 +345,21 @@ starts fully painted, then scrolls right to left without stopping, green up and 
 ## Audio
 
 The board can play a horn through a USB speaker or USB audio adapter when
-your favourite team scores. This is the only sound the board can make — see
+your top team scores. This is the only sound the board can make — see
 [Hardware](#hardware) for why the 3.5 mm jack and I2S DACs are unavailable.
 
 A default siren is included (synthesized, not sampled — there's no way to
 ship a real broadcast horn without infringing on someone's copyright) so
-audio works with zero configuration once a speaker is plugged in. Drop a
-recording named `{ABBR}.wav` (e.g. `NSH.wav`) into the horn directory to use
-your team's actual horn instead; it's checked first, and the default plays
-whenever a team-specific file isn't found. See `[audio]` in
-[Configuration](#configuration).
+audio works with zero configuration once a speaker is plugged in. Sounds are
+**roles, not teams**: your top team of each sport has a *primary* sound (the
+hockey horn, the NFL's touchdown and field goal, college football's touchdown
+and field goal), and one *secondary* sound plays when another team you follow
+scores or the other team scores against your top team. Upload your own on the
+admin page's Audio tab (or drop `_default.wav`, `_football_td.wav` and the rest
+into the horn directory); changing your favourite needs no new upload. See
+`[audio]` in [Configuration](#configuration).
 
-**Uploaded sounds are loudness-normalized.** A horn, wah-wah or ding uploaded
+**Uploaded sounds are loudness-normalized.** A sound uploaded
 on the admin page is decoded once (with `ffmpeg`, so M4A, OGG and FLAC work
 too; boards flashed before ffmpeg joined the image accept only WAV and MP3,
 and say `sudo apt-get install -y ffmpeg` for anything else), scaled to the same RMS level

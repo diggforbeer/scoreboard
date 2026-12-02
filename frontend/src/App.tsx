@@ -158,34 +158,29 @@ interface AudioConfig {
   device: string
   horn_dir: string
   volume: number
-  wah_wah: boolean
   ding: boolean
 }
 
-// One row per horn actually sitting in the admin page's writable upload
-// directory (admin_server.py's _list_uploaded_horns) -- team is "default"
-// for the shipped-default override slot, or a real TEAM_COLORS code.
+// One row per sound actually sitting in the admin page's writable upload directory
+// (admin_server.py's _list_uploaded_horns); team is one of the slot keys in HORN_SLOTS.
 interface HornEntry {
   team: string
   filename: string
 }
 
-// The admin page's name for a horn slot: football sounds are "fb_td" / "fb_fg" (the defaults) or
-// "fb_td:BUF" / "fb_fg:BUF" (admin_server.py's _football_key).
-function hornLabel(team: string, available: TeamsAvailable): string {
-  if (team === 'default') return 'Default horn'
-  if (team === 'wah_wah') return 'Wah-wah (opponent scores)'
-  if (team === 'ding') return 'Ding (followed team scores)'
-  if (team === 'cfb_td') return 'College football: my team scores a touchdown'
-  if (team === 'cfb_fg') return 'College football: my team kicks a field goal'
-  if (team.startsWith('fb_')) {
-    const [head, abbrev] = team.split(':')
-    const kind = head === 'fb_td' ? 'touchdown' : 'field goal'
-    if (!abbrev) return `Default ${kind} (football)`
-    const name = available.football.find((t) => t.abbrev === abbrev)?.name ?? abbrev
-    return `${name} (${abbrev}) ${kind}`
-  }
-  return `${teamName(team)} (${team})`
+// The sound slots (admin_server.py's HORN_SLOTS): a primary sound per sport for your top team,
+// and one secondary sound for everyone else's score. No team is ever chosen here (#612).
+const HORN_SLOTS: [string, string][] = [
+  ['default', 'Hockey: your team scores'],
+  ['fb_td', 'NFL: your team scores a touchdown'],
+  ['fb_fg', 'NFL: your team kicks a field goal'],
+  ['cfb_td', 'College football: your team scores a touchdown'],
+  ['cfb_fg', 'College football: your team kicks a field goal'],
+  ['ding', 'Secondary: a team you follow scores, or the other team does'],
+]
+
+function hornLabel(team: string): string {
+  return HORN_SLOTS.find(([key]) => key === team)?.[1] ?? team
 }
 
 interface ScoreboardConfig {
@@ -516,11 +511,6 @@ function saveFeedback(status: SaveStatus, error: string | null) {
   if (status === 'saved') return <span className="text-success">Saved.</span>
   if (status === 'error') return <span className="text-danger">{error}</span>
   return null
-}
-
-function teamName(abbrev: string) {
-  const team = HOCKEY_TEAMS.find(([code]) => code === abbrev)
-  return team ? team[1] : '(none)'
 }
 
 // The ranked list of teams (epic #470): one list for both sports, best first. The first team of
@@ -1981,7 +1971,7 @@ function App() {
   }
 
   function deleteHorn(team: string) {
-    const label = team === 'default' ? 'the default horn' : `${teamName(team)}'s horn`
+    const label = hornLabel(team)
     if (!window.confirm(`Delete ${label}? This reverts to the shipped default.`)) return
     hornActionTeamRef.current = team
     setHornActionMessage(null)
@@ -3440,24 +3430,12 @@ function App() {
                 <input
                   className="form-check-input"
                   type="checkbox"
-                  id="audio-wah-wah"
-                  checked={audio.wah_wah}
-                  onChange={(e) => audioSave.edit({ ...audio, wah_wah: e.target.checked })}
-                />
-                <label className="form-check-label" htmlFor="audio-wah-wah">
-                  Play a sad “wah wah” when the other team scores
-                </label>
-              </div>
-              <div className="form-check mb-3">
-                <input
-                  className="form-check-input"
-                  type="checkbox"
                   id="audio-ding"
                   checked={audio.ding}
                   onChange={(e) => audioSave.edit({ ...audio, ding: e.target.checked })}
                 />
                 <label className="form-check-label" htmlFor="audio-ding">
-                  Play a ding when a team you follow scores
+                  Play the secondary sound when a team you follow scores, or the other team does
                 </label>
               </div>
               <div className="mb-3">
@@ -3532,13 +3510,12 @@ function App() {
 
       <div className="card mb-4">
         <div className="card-body">
-          <h2 className="card-title h5">Custom goal horns and football sounds</h2>
+          <h2 className="card-title h5">Sounds</h2>
           <p className="text-body-secondary small">
-            Upload a WAV or MP3 (up to 30 seconds, max 8 MB) to replace the default horn, or to give one team its
-            own. A team's own horn always wins over the default. Football has its own touchdown
-            and field-goal sounds, kept apart from the hockey horns; only your top football
-            team's touchdowns and field goals play one. College football has two slots for your
-            top college team, whoever it is (a fight song, say), so there is no school list to scroll.
+            Upload a WAV or MP3 (up to 30 seconds, max 8 MB) to replace a shipped sound. The
+            primary sounds play for your top team of each sport, whoever it is, so changing your
+            favourite needs no new upload. The secondary sound plays when any other team you
+            follow scores, or the other team scores against your top team.
           </p>
 
           {hornList.length > 0 ? (
@@ -3550,7 +3527,7 @@ function App() {
                 >
                   <div>
                     <strong>
-                      {hornLabel(horn.team, teamsAvailable)}
+                      {hornLabel(horn.team)}
                     </strong>
                     <span className="text-body-secondary small ms-2">{horn.filename}</span>
                     {hornActionMessage?.team === horn.team && (
@@ -3592,14 +3569,14 @@ function App() {
             </ul>
           ) : (
             <p className="text-body-secondary small mb-4">
-              No custom horns uploaded yet -- every team plays the shipped default.
+              Nothing uploaded yet -- every slot plays its shipped sound.
             </p>
           )}
 
           <div className="row g-3 align-items-end">
             <div className="col-md-4">
               <label className="form-label" htmlFor="horn-upload-team">
-                Horn for
+                Sound for
               </label>
               <select
                 className="form-select"
@@ -3607,36 +3584,11 @@ function App() {
                 value={hornUploadTeam}
                 onChange={(e) => setHornUploadTeam(e.target.value)}
               >
-                <option value="default">Default horn (all teams)</option>
-                <option value="wah_wah">Wah-wah (opponent scores)</option>
-                <option value="ding">Ding (followed team scores)</option>
-                <optgroup label="College football: my team">
-                  <option value="cfb_td">My team scores a touchdown</option>
-                  <option value="cfb_fg">My team kicks a field goal</option>
-                </optgroup>
-                <optgroup label="Hockey goal horns">
-                  {HOCKEY_TEAMS.map(([code, name]) => (
-                    <option key={code} value={code}>
-                      {name} ({code})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Football touchdown sounds">
-                  <option value="fb_td">Default touchdown (all teams)</option>
-                  {teamsAvailable.football.map((t) => (
-                    <option key={t.abbrev} value={`fb_td:${t.abbrev}`}>
-                      {t.name} ({t.abbrev})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Football field-goal sounds">
-                  <option value="fb_fg">Default field goal (all teams)</option>
-                  {teamsAvailable.football.map((t) => (
-                    <option key={t.abbrev} value={`fb_fg:${t.abbrev}`}>
-                      {t.name} ({t.abbrev})
-                    </option>
-                  ))}
-                </optgroup>
+                {HORN_SLOTS.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="col-md-5">
@@ -3658,7 +3610,7 @@ function App() {
                 onClick={uploadHorn}
                 disabled={!hornUploadFile || hornUploading}
               >
-                Upload horn
+                Upload
               </button>
             </div>
           </div>

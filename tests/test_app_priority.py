@@ -440,9 +440,9 @@ def test_the_lead_teams_goal_sounds_the_horn_and_nobody_elses(backend):
     rig.hockey.today, rig.football.games = [nsh_live(), tor_live()], [ten_far()]
     rig.poll(SPORT_MIN_DWELL_SECONDS + 1)
     rig.app._on_goal(rig.hockey.today[0], NSH)  # the lead owns the board and scores
-    assert rig.horn.calls == [NSH] and rig.horn.ding_calls == 0
+    assert rig.horn.calls == ["horn"] and rig.horn.ding_calls == 0
     rig.app._on_goal(rig.hockey.today[1], TOR)  # a followed team scores
-    assert rig.horn.calls == [NSH] and rig.horn.ding_calls == 1, (
+    assert rig.horn.calls == ["horn"] and rig.horn.ding_calls == 1, (
         "the ding, as for any followed team"
     )
 

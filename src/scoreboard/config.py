@@ -504,11 +504,9 @@ class AudioConfig:
     #: (PanelConfig.max_brightness, NightModeConfig.dim_brightness's own
     #: upper end).
     volume: int = 100
-    #: Play a sad-trombone "wah wah" when the opponent scores in the
-    #: favourite's live game (#307). Off by default: not everyone wants it.
-    wah_wah: bool = False
-    #: Play a "ding" when a followed (a lower-ranked) team scores in a live game
-    #: (#311). On by default: it does nothing without a second ranked team.
+    #: The secondary sound (#311, #612): played when a followed (lower-ranked) team scores, or
+    #: the lead team's opponent does, in a live game. On by default: it does nothing without a
+    #: second ranked team.
     ding: bool = True
 
     def __post_init__(self) -> None:
@@ -1057,7 +1055,7 @@ class Settings:
             rotation=_parse_rotation(raw.get("rotation", [])),
             dates=parse_dates(raw.get("dates", [])),
             stocks=_build(StocksConfig, raw.get("stocks", {}), "stocks"),
-            audio=_build(AudioConfig, raw.get("audio", {})),
+            audio=_build(AudioConfig, raw.get("audio", {}), "audio"),
             status=_build(StatusServerConfig, raw.get("status", {})),
             wifi_setup=_build(WifiSetupConfig, raw.get("wifi_setup", {})),
             wifi=_wifi_config(raw.get("wifi", {})),
@@ -1203,6 +1201,9 @@ RETIRED_KEYS: dict[str, dict[str, str]] = {
         "rotation": "merged into the one [[rotation]] list, which now takes football screens too",
         "favourite_team": "replaced by the ranked [[teams]] list (add your team on the admin page)",
         "also_follow": "replaced by the ranked [[teams]] list (add your teams on the admin page)",
+    },
+    "audio": {
+        "wah_wah": "merged into the one secondary sound (ding) for followed and opposing scores",
     },
     "holiday": {
         "flyby_min_minutes": "replaced by flyby_frequency",

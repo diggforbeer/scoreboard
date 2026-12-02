@@ -285,13 +285,10 @@ from . import stocks as stocks_mod
 from .audio import (
     DEFAULT_STEM,
     DING_STEM,
-    FOOTBALL_KINDS,
     HORN_EXTENSIONS,
-    WAH_WAH_STEM,
     GoalHornPlayer,
     college_stem,
     football_default_stem,
-    football_team_stem,
     upload_directory,
 )
 from .audio_normalize import Normalized, normalize
@@ -336,7 +333,6 @@ from .important_dates import (
     parse_day,
     text_problem,
 )
-from .priority import Priority
 from .updater import installed_version
 
 log = logging.getLogger(__name__)
@@ -451,7 +447,6 @@ _AUDIO_FIELDS: dict[str, _FieldSpec] = {
     "device": _FieldSpec("str"),
     "horn_dir": _FieldSpec("str"),
     "volume": _FieldSpec("int"),
-    "wah_wah": _FieldSpec("bool"),
     "ding": _FieldSpec("bool"),
 }
 
@@ -1127,7 +1122,6 @@ def _current_horn(settings: Settings) -> GoalHornPlayer:
         horn_dir=settings.audio.horn_dir,
         enabled=settings.audio.enabled,
         volume=settings.audio.volume,
-        wah_wah=settings.audio.wah_wah,
         ding=settings.audio.ding,
     )
 
@@ -1175,8 +1169,7 @@ def _test_horn() -> tuple[bool, str]:
     horn = _current_horn(settings)
     if horn.enabled:
         horn.apply_volume()
-    # The horn is the top-ranked hockey team's (epic #470); a stand-in when none is ranked.
-    played = horn.play(Priority(settings.teams).lead("hockey") or "NSH")
+    played = horn.play()
     return played, horn.last_error
 
 
@@ -1198,61 +1191,33 @@ def _looks_like_mp3(raw: bytes) -> bool:
     return len(head) == 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0 and (head[1] & 0x06) != 0
 
 
-def _football_key(team: object) -> tuple[str, str] | None:
-    """``(kind, abbrev)`` for a football sound key (#517): ``fb_td`` / ``fb_fg`` (the defaults,
-    abbrev ``""``) or ``fb_td:BUF`` / ``fb_fg:BUF``; None for any other key. Raises ValueError
-    for a football key naming an unknown team."""
-    if not isinstance(team, str) or not team.startswith("fb_"):
-        return None
-    head, _, abbrev = team.partition(":")
-    kind = head[3:]
-    if kind not in FOOTBALL_KINDS:
-        return None
-    if team != head and abbrev not in football_teams.TEAMS:
-        raise ValueError(f"unknown football team {abbrev!r}")
-    return kind, abbrev
-
-
-def _college_key(team: object) -> str | None:
-    """``"td"`` / ``"fg"`` for the college "my team" slots ``cfb_td`` / ``cfb_fg`` (#612)."""
-    if isinstance(team, str) and team.startswith("cfb_") and team[4:] in FOOTBALL_KINDS:
-        return team[4:]
-    return None
+#: The sound slots the Audio tab offers (#612), by the key the page sends: the primary slot of
+#: each sport (hockey's horn, the NFL's and college's touchdown and field goal), and the one
+#: secondary sound. The file stem is fixed; no team name ever reaches a path.
+HORN_SLOTS: dict[str, str] = {
+    "default": DEFAULT_STEM,
+    "fb_td": football_default_stem("td"),
+    "fb_fg": football_default_stem("fg"),
+    "cfb_td": college_stem("td"),
+    "cfb_fg": college_stem("fg"),
+    "ding": DING_STEM,
+}
 
 
 def _horn_stem(team: object) -> str:
-    """The on-disk stem for ``team`` -- the shipped default slot
-    (``"default"``), the opponent-goal sting (``"wah_wah"``, #307), the followed-team ding
-    (``"ding"``, #311) or a
-    real TEAM_COLORS abbreviation. Raises ValueError
-    with a message fit to show; the one place "is this team key legal" is
-    decided, shared by upload/list/delete/play (#193, #208, and #211's
-    follow-up below) so there's exactly one definition of a valid key.
-    """
-    if team == "default":
-        return DEFAULT_STEM
-    if team == "wah_wah":
-        return WAH_WAH_STEM
-    if team == "ding":
-        return DING_STEM
-    college = _college_key(team)
-    if college is not None:
-        return college_stem(college)
-    football = _football_key(team)
-    if football is not None:
-        kind, abbrev = football
-        return football_team_stem(abbrev, kind) if abbrev else football_default_stem(kind)
-    if isinstance(team, str) and team in TEAM_COLORS:
-        return team
-    raise ValueError(f"unknown team {team!r}")
+    """The on-disk stem for a sound slot key (``HORN_SLOTS``). Raises ValueError with a message
+    fit to show; the one place "is this key legal" is decided, shared by upload/list/delete/
+    play/download (#193, #208, #211)."""
+    if isinstance(team, str) and team in HORN_SLOTS:
+        return HORN_SLOTS[team]
+    raise ValueError(f"unknown sound {team!r}")
 
 
 def _save_horn(team: object, data_b64: object) -> tuple[str, Normalized]:
     """Validate, loudness-normalise (#322) and store an uploaded horn, WAV or
     MP3 (#193, #208), always as a WAV; returns the file name and what was done.
 
-    ``team`` is a real abbreviation from TEAM_COLORS or ``"default"`` (the
-    shipped default horn), which keeps the file name off the wire --
+    ``team`` is a slot key from ``HORN_SLOTS``, which keeps the file name off the wire --
     nothing client-supplied ever becomes part of a path. Written
     atomically into the persistent upload directory that
     ``audio.default_directories()`` already searches, so GoalHornPlayer
@@ -1309,21 +1274,7 @@ def _list_uploaded_horns() -> list[dict[str, str]]:
     if not directory.is_dir():
         return []
     horns: list[dict[str, str]] = []
-    for team, stem in [
-        ("default", DEFAULT_STEM),
-        ("wah_wah", WAH_WAH_STEM),
-        ("ding", DING_STEM),
-        *((f"cfb_{kind}", college_stem(kind)) for kind in FOOTBALL_KINDS),
-        *((t, t) for t in TEAM_COLORS),
-        *(
-            (f"fb_{kind}" + (f":{a}" if a else ""), stem)
-            for kind in FOOTBALL_KINDS
-            for a, stem in [
-                ("", football_default_stem(kind)),
-                *((a, football_team_stem(a, kind)) for a in sorted(football_teams.TEAMS)),
-            ]
-        ),
-    ]:
+    for team, stem in HORN_SLOTS.items():
         for ext in HORN_EXTENSIONS:
             path = directory / f"{stem}{ext}"
             if path.is_file():
@@ -1353,10 +1304,12 @@ def _delete_horn(team: object) -> bool:
 
 
 _HORN_DOWNLOAD_NAMES = {
-    "default": "default-horn",
-    "wah_wah": "wah-wah",
+    "default": "hockey-horn",
     "fb_td": "football-touchdown",
     "fb_fg": "football-field-goal",
+    "cfb_td": "college-touchdown",
+    "cfb_fg": "college-field-goal",
+    "ding": "secondary-sound",
 }
 
 
@@ -1410,47 +1363,27 @@ def _play_named_horn(settings: Settings, team: object) -> tuple[bool, str]:
     in the same order, purely to label *which* one is why -- they don't
     change what actually gets played.
     """
-    _horn_stem(team)  # validates (raises ValueError for the caller to catch);
-    # the "default" literal or a TEAM_COLORS key are both already plain str
+    _horn_stem(team)  # validates: raises ValueError for the caller to catch
     horn = _current_horn(settings)
     if not horn.enabled:
         return False, "Audio is disabled in the Audio section."
     horn.apply_volume()
-    if team == "wah_wah":
-        if horn.wah_wah_path() is None:
-            return False, "No wah-wah file found."
-        if horn.play_wah_wah(force=True):
-            return True, ""
-        return False, horn.last_error or "The player command failed to launch."
     if team == "ding":
-        if horn.ding_path() is None:
-            return False, "No ding file found."
-        if horn.play_ding(force=True):
-            return True, ""
-        return False, horn.last_error or "The player command failed to launch."
-    college = _college_key(team)
-    if college is not None:
-        if horn.football_path("", college, college=True) is None:
-            return False, "No college football sound file found, and no default is available."
-        if horn.play_football("", college, college=True):
-            return True, ""
-        return False, horn.last_error or "The player command failed to launch."
-    football = _football_key(team)
-    if football is not None:
-        kind, abbrev = football
-        # A default slot plays itself; a team slot plays that team's own, else the default.
-        abbrev = abbrev or "default"
-        if horn.football_path(abbrev, kind) is None:
-            return False, "No football sound file found, and no default is available either."
-        if horn.play_football(abbrev, kind):
-            return True, ""
-        return False, horn.last_error or "The player command failed to launch."
-    if horn.path_for(team) is None:
-        return False, "No horn file found for this team, and no default is available either."
-    if horn.play(team):
+        found, played = horn.ding_path(), horn.play_ding(force=True)
+    elif team == "default":
+        found, played = horn.path_for(), horn.play()
+    else:
+        college = team.startswith("cfb_")
+        kind = team.rsplit("_", 1)[1]
+        found, played = horn.football_path(kind, college), horn.play_football(kind, college)
+    if found is None:
+        return False, "No sound file found for this slot, and no default is available."
+    if played:
         return True, ""
-    fallback = "The player command failed to launch -- check the board's logs."
-    return False, horn.last_error or fallback
+    return (
+        False,
+        horn.last_error or "The player command failed to launch -- check the board's logs.",
+    )
 
 
 async def _watch_update_state() -> None:

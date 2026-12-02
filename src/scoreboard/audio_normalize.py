@@ -1,4 +1,4 @@
-"""Loudness-normalise an uploaded horn / wah-wah / ding (#322).
+"""Loudness-normalise an uploaded sound (#322).
 
 Uploads used to play at whatever level they were recorded at, and the global
 volume can't fix a mismatch *between* files. So each upload is decoded to
@@ -30,8 +30,8 @@ from pathlib import Path
 
 #: Target loudness, RMS in dBFS. Measured on the shipped default horn
 #: (assets/horns/_default.wav): RMS 15820 / 32768 = -6.3 dBFS, peak -3.1 dBFS.
-#: The other shipped sounds sit lower (wah-wah 8415 = -11.8, ding 3874 =
-#: -18.6) but are short stings; the horn is the loudest thing the board plays
+#: The other shipped sound sits lower (the ding, 3874 =
+#: -18.6) but is a short sting; the horn is the loudest thing the board plays
 #: and the one the owner balances against, so uploads land at its level.
 TARGET_RMS_DBFS = -6.3
 #: Gain is capped so the loudest sample stays under this (leaves headroom for

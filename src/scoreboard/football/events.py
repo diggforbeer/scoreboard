@@ -49,6 +49,7 @@ class Scope(StrEnum):
     FULL = "full"  #: the favourite: the full celebration or alert
     QUICK = "quick"  #: a followed team: the quick version
     PLAIN = "plain"  #: shown, but not as a celebration: a field goal by a team nobody follows
+    SILENT = "silent"  #: no screen at all, only a sound cue (an opponent's score, college #612)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -60,6 +61,9 @@ class Event:
     scope: Scope
     #: Only the favourite's touchdown and made field goal carry a sound (to start).
     sound: bool = False
+    #: The secondary sound (#612): ``ding`` when a followed team scores, ``opponent`` when the
+    #: lead team's opponent does (both play the one secondary sound). Empty for everything else.
+    cue: str = ""
     #: The score after the play.
     away_score: int = 0
     home_score: int = 0
@@ -243,22 +247,42 @@ class EventDetector:
         info = play.info
         if play.kind == PlayKind.FIELD_GOAL_GOOD:
             scope = _field_goal_scope(team, game, cfg, made=True)
+            cue = self._cue(team, game, cfg)
+            if scope is None and cue:
+                scope = Scope.SILENT
             if scope is None:
                 return None
             return FieldGoal(
-                **common, scope=scope, sound=_favourite_sound(team, scope, cfg),
+                **common, scope=scope, sound=_favourite_sound(team, scope, cfg), cue=cue,
                 made=True, yards=info.fg_yards,
             )  # fmt: skip
         scope = _score_scope(team, game, cfg)
+        cue = self._cue(team, game, cfg) if play.is_touchdown else ""
+        if scope is None and cue:
+            scope = Scope.SILENT
         if scope is None:
             return None
         if play.is_touchdown:
             via = _TD_VIA.get(play.kind) or ("return" if play.kind != PlayKind.UNKNOWN else "")
             return Touchdown(
-                **common, scope=scope, sound=_favourite_sound(team, scope, cfg),
+                **common, scope=scope, sound=_favourite_sound(team, scope, cfg), cue=cue,
                 via=via, extra_point=info.extra_point, two_point=info.two_point,
             )  # fmt: skip
         return GenericScore(**common, scope=scope)
+
+    def _cue(self, team: str, game: FbGame, cfg) -> str:
+        """The secondary-sound cue of a touchdown or made field goal by ``team`` (#612).
+
+        The lead team's own score has the primary slot, not a cue. Anyone else in the lead
+        team's game is its opponent (a followed team scoring on it is one too, as in hockey);
+        a followed team elsewhere is a ``ding``. Both play the one secondary sound.
+        """
+        horn = getattr(cfg, "horn_team", None)
+        if not horn or team == horn:
+            return ""
+        if game.involves(horn):
+            return "opponent"
+        return "ding" if team in cfg.followed_teams else ""
 
     def _field_goal_miss(
         self, game: FbGame, play: Play, before: tuple[int, int], cfg

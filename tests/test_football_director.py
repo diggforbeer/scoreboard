@@ -271,7 +271,7 @@ def test_the_favourites_touchdown_calls_the_sound_hook_once_when_detected():
     assert len(heard) == 1
 
 
-def test_an_opponents_or_ordinary_play_calls_no_sound_hook():
+def test_an_opponents_score_cues_the_secondary_sound_and_ordinary_plays_none():
     heard = []
     rig = started(make_play(1, "rush", off="WSH"))
     rig.director._on_sound = heard.append
@@ -281,4 +281,6 @@ def test_an_opponents_or_ordinary_play_calls_no_sound_hook():
         make_play(3, "rush_td_pat", score=(7, 0), off="WSH"),
     )
     rig.run()
-    assert heard == []
+    assert [(type(e).__name__, e.team, e.cue, e.sound) for e in heard] == [
+        ("Touchdown", "WSH", "opponent", False)
+    ]
