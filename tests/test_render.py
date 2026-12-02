@@ -3023,7 +3023,7 @@ def test_the_shot_map_draws_nothing_in_the_rounded_off_corners(games):
 
 from scoreboard.display import date_icons  # noqa: E402 - kept with the tests that use it
 from scoreboard.important_dates import DateView  # noqa: E402
-from scoreboard.stocks import StockView, scrolls, strip_width  # noqa: E402
+from scoreboard.stocks import StockView, block_width, scrolls, strip_width  # noqa: E402
 
 DATES_NOW = datetime(2026, 11, 18, 12, 0, 0, tzinfo=UTC)
 DATES_TEXT_LEFT = 3 + date_icons.ICON_BOX[0] + 5  # where the text column starts at 128px
@@ -3117,6 +3117,18 @@ def test_a_strip_that_fits_the_panel_is_painted_from_the_left_and_does_not_scrol
     one = (StockView("AAPL", "354.07", "+1.43%", True),)
     assert not scrolls(one, W)
     assert draw_stocks(0, one).bbox().x0 <= 3
+
+
+def test_a_strip_that_fits_is_drawn_once_not_repeated_beside_itself():
+    """One stock used to show twice (once per 64px panel): the loop's second copy was always drawn,
+    even when nothing scrolls."""
+    one = (StockView("V", "424.97", "-0.88%", False),)
+    assert not scrolls(one, W)
+    box = draw_stocks(0, one).bbox()
+    assert box.x1 < block_width(one[0]), f"a second copy at {box}"
+    # a one-panel board is the same, and a scrolling strip still loops
+    assert draw_stocks(0, one, width=64).bbox().x1 < block_width(one[0])
+    assert scrolls(STOCK_VIEWS, W)
 
 
 @pytest.mark.parametrize(
