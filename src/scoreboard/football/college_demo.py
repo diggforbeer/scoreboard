@@ -16,8 +16,17 @@ from typing import Any
 from ..demo import DemoStep
 from ..scene import Scene
 from . import events as ev
+from .bowls import bowl_name
 from .college_standings import ConferenceRow
-from .college_views import ConferenceView, PollRow, PollView, ScoresView, scores_order
+from .college_views import (
+    BowlRow,
+    BowlsView,
+    ConferenceView,
+    PollRow,
+    PollView,
+    ScoresView,
+    scores_order,
+)
 from .director import DETAIL, EVENT
 from .idle_views import PreviewView
 from .models import FbGame, Play
@@ -288,6 +297,74 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
     kickoff = datetime(2026, 11, 28, 17, 0, tzinfo=UTC)
     next_game = PreviewView("AUB", "UGA", kickoff, "", "WEEK 14", "6-4", "10-0", None, 1)
 
+    def bowl(
+        headline, away, home, day, hour=17, mine=False, state="pre", a=0, h=0, city="", net=""
+    ):
+        """A bowl or Playoff game made in the demo's directory; ``TBD`` is a side not chosen."""
+        built = _game(
+            away if away != "TBD" else "UGA",
+            home if home != "TBD" else "UGA",
+            state,
+            a,
+            h,
+            "Final" if state == "post" else "12/30 - TBD",
+            4 if state != "pre" else 0,
+            name="STATUS_FINAL" if state == "post" else "STATUS_SCHEDULED",
+            start=datetime(2026, 12, day, hour, 0, tzinfo=UTC),
+        )
+        undecided = {"espn_id": -2, "abbrev": "TBD"}
+        away_side = dataclasses.replace(built.away, **undecided) if away == "TBD" else built.away
+        home_side = dataclasses.replace(built.home, **undecided) if home == "TBD" else built.home
+        game = dataclasses.replace(
+            built,
+            away=away_side,
+            home=home_side,
+            season_type=3,
+            headline=headline,
+            venue_city=city,
+            broadcasts=(net,) if net else (),
+        )
+        return BowlRow(game, mine, bowl_name(headline))
+
+    alamo = bowl("Valero Alamo Bowl", "UGA", "TEX", 30, mine=True, city="San Antonio", net="ESPN")
+    others = [
+        bowl("StaffDNA Cure Bowl", "TBD", "TBD", 22),
+        bowl("Bad Boy Mowers Pinstripe Bowl", "OSU", "MIA", 26),
+        bowl("Pop-Tarts Bowl", "ND", "TBD", 29),
+        bowl("College Football Playoff Quarterfinal at the Vrbo Fiesta Bowl", "TBD", "TBD", 31),
+        bowl("Rose Bowl", "TBD", "TBD", 31, hour=22),
+    ]
+    played = bowl("Pop-Tarts Bowl", "MIZ", "UGA", 29, mine=True, state="post", a=17, h=31)
+    live = bowl("Valero Alamo Bowl", "TEX", "ND", 30, mine=True, state="in", a=7, h=3)
+    schedule = BowlsView((alamo, *others))
+    results = BowlsView((live, played, *others[:3]))
+
+    def bowl_preview(headline, kickoff, **extra):
+        game = bowl(headline, "UGA", "TEX", 30, city="San Antonio", net="ESPN").game
+        name = bowl_name(headline)
+        return PreviewView(
+            "UGA",
+            "TEX",
+            kickoff,
+            "",
+            name.short,
+            "11-2",
+            "10-3",
+            2,
+            7,
+            detail="SAN ANTONIO  ESPN" if game.venue_city else "",
+            major=name.major,
+            **extra,
+        )
+
+    alamo_preview = bowl_preview("Valero Alamo Bowl", datetime(2026, 12, 30, 2, 0, tzinfo=UTC))
+    cfp_preview = bowl_preview(
+        "College Football Playoff Quarterfinal at the Vrbo Fiesta Bowl",
+        datetime(2027, 1, 1, 5, 0, tzinfo=UTC),
+        time_known=False,
+        day="12/31",
+    )
+
     return [
         step(Scene("fb_scores", fb_game=ranked), "cfb_scores_ranked"),
         step(Scene("fb_scores", fb_game=marquee), "cfb_scores_two_ranked"),
@@ -317,4 +394,8 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
         step(Scene("cfb_preview", fb_idle=next_game), "cfb_preview"),
         step(Scene("cfb_scores", fb_idle=grid, fb_page=0), "cfb_scores_grid"),
         step(Scene("cfb_scores", fb_idle=grid, fb_page=1), "cfb_scores_grid_page2"),
+        step(Scene("cfb_bowls", fb_idle=schedule), "cfb_bowls"),
+        step(Scene("cfb_bowls", fb_idle=results), "cfb_bowls_played"),
+        step(Scene("cfb_preview", fb_idle=alamo_preview), "cfb_preview_bowl"),
+        step(Scene("cfb_preview", fb_idle=cfp_preview), "cfb_preview_cfp"),
     ]

@@ -305,6 +305,13 @@ class FbGame:
     #: ``TBD``); empty otherwise. The regular season's notes are scheduling remarks (``FLEX: ...``),
     #: not names, so they are not read.
     headline: str = ""
+    #: ``Arlington``, from the venue's address; empty when the feed gives none (a bowl's host is
+    #: often unset until the matchup is made).
+    venue_city: str = ""
+    #: Whether the kickoff time is real. A bowl not yet slotted comes with a placeholder time
+    #: (``timeValid: false``, ``05:00Z``, which is the evening before in the US): the date is then
+    #: read from ``detail`` (``1/1 - TBD``) and no clock time is drawn.
+    time_valid: bool = True
 
     @staticmethod
     def from_api(raw: Any) -> FbGame:
@@ -349,6 +356,8 @@ class FbGame:
             ),
             leaders=_leaders(comp) if _str(stype.get("state")) == POST else (),
             headline=_headline(comp) if season_type == 3 else "",
+            venue_city=_str(_dict(_dict(comp.get("venue")).get("address")).get("city")),
+            time_valid=comp.get("timeValid") is not False,
         )
 
     # -- state ---------------------------------------------------------

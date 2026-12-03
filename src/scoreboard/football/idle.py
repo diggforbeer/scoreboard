@@ -400,6 +400,10 @@ class IdleSnapshot:
     #: The college conference tables (``college_standings.CollegeStandings``, #553), hourly like
     #: the NFL's standings; ``None`` for the NFL.
     college_standings_cached: Cached[Any] | None = None
+    #: The whole postseason scoreboard (``week=1&seasontype=3``: every bowl and Playoff game), kept
+    #: only for a college board that lists the bowl schedule, so the screen has its games before the
+    #: scoreboard's own week turns to the postseason.
+    bowls_cached: Cached[Scoreboard] | None = None
 
     def polls(self) -> Any:
         return None if self.polls_cached is None else self.polls_cached.value
@@ -415,6 +419,9 @@ class IdleSnapshot:
 
     def week(self, now: float) -> Scoreboard | None:
         return _fresh(self.week_cached, WEEK_TTL, now)
+
+    def bowls(self, now: float) -> Scoreboard | None:
+        return _fresh(self.bowls_cached, WEEK_TTL, now)
 
 
 def _fresh(item: Cached[T] | None, ttl: float, now: float) -> T | None:

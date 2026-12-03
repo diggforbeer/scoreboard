@@ -321,6 +321,18 @@ class FootballMode:
                     week,
                 )
             )
+        if idle.bowls_cached is not None:
+            bowls = idle.bowls_cached.value
+            out.append(
+                item(
+                    "football:bowls",
+                    "football",
+                    "The postseason's games",
+                    idle.bowls_cached.age(now),
+                    f"{len(getattr(bowls, 'games', ()))} bowl and Playoff games",
+                    bowls,
+                )
+            )
         if idle.scoreboard is not None:
             sb = idle.scoreboard
             byes = ", ".join(getattr(sb, "teams_on_bye", ()) or ()) or "none"
@@ -547,6 +559,15 @@ class FootballMode:
                 cache.refresh(("week", number, kind), WEEK_TTL, lambda: client.week(number, kind))
                 or week_item
             )
+        bowls = snap.bowls_cached
+        if (
+            self.league == LEAGUE_COLLEGE
+            and hasattr(client, "week")
+            and any(entry.screen == "cfb_bowls" for entry in self._entries())
+        ):
+            # The whole postseason slate in one request (~140 KB), only for a board that lists the
+            # bowl schedule, so it has its games before the scoreboard's own week turns to them.
+            bowls = cache.refresh(("bowls",), WEEK_TTL, lambda: client.week(1, 3)) or bowls
         return IdleSnapshot(
             scoreboard=snap.scoreboard,
             schedules=schedules,
@@ -554,6 +575,7 @@ class FootballMode:
             week_cached=week_item,
             polls_cached=snap.polls_cached,
             college_standings_cached=college_table,
+            bowls_cached=bowls,
         )
 
     def _apply_clears(self, prev: IdleSnapshot) -> IdleSnapshot:
@@ -574,6 +596,9 @@ class FootballMode:
         if wanted("football:week"):
             self._idle_cache.forget(lambda k: not (isinstance(k, tuple) and k[0] == "week"))
             prev = replace(prev, week_cached=None)
+        if wanted("football:bowls"):
+            self._idle_cache.forget(lambda k: k != ("bowls",))
+            prev = replace(prev, bowls_cached=None)
         if wanted("football:rosters"):
             self.rosters.clear()
         return prev

@@ -10,12 +10,17 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from ..config import CFP_FIELD_DEFAULT
+from .bowls import BowlName, bowl_name
 from .college_rankings import POLL_AP, POLL_CFP, POLL_NAMES
 from .college_standings import ConferenceRow, short_conference
 
 if TYPE_CHECKING:
     from .idle_screens import IdleContext
     from .models import FbGame
+
+
+#: ``FbGame.season_type`` of a bowl or Playoff game.
+POSTSEASON = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,3 +175,72 @@ def build_scores(ctx: IdleContext) -> ScoresView | None:
     nothing to list (the slot is skipped, never shown blank)."""
     games = scores_order(ctx.games, getattr(ctx.config, "college_scores", "all") == "ranked")
     return ScoresView(games) if games else None
+
+
+# -- the bowl schedule (cfb_bowls) ----------------------------------------------------------------
+
+#: Rows the bowl schedule holds besides a ranked-list team's own games, which are always all in:
+#: eight scroll past in about 8 seconds (``football.scroll``), so the slot stays short.
+BOWL_FILL_ROWS = 8
+
+
+@dataclass(frozen=True, slots=True)
+class BowlRow:
+    """One postseason game of the schedule."""
+
+    game: FbGame
+    #: A team of the ranked list plays in it: the row is drawn white with a bar beside it.
+    mine: bool
+    name: BowlName
+
+
+@dataclass(frozen=True, slots=True)
+class BowlsView:
+    """The bowl schedule as a scrolling table: the ranked list's own bowls first (live, then by
+    date, results last), then the next bowls still to be played in date order."""
+
+    rows: tuple[BowlRow, ...]
+
+    @property
+    def scroll_rows(self) -> int:
+        return len(self.rows)
+
+
+def _postseason_games(ctx: IdleContext) -> list[FbGame]:
+    """Every postseason game the board has, de-duplicated by id: today's slate (the freshest, a live
+    game's score) over the week's games over the whole postseason slate."""
+    week, bowls = ctx.idle.week(ctx.now), ctx.idle.bowls(ctx.now)
+    pools = (ctx.games, week.games if week is not None else (), bowls.games if bowls else ())
+    seen: dict[int, FbGame] = {}
+    for pool in pools:
+        for game in pool:
+            if game.season_type == POSTSEASON and game.id not in seen:
+                seen[game.id] = game
+    return list(seen.values())
+
+
+def build_bowls(ctx: IdleContext) -> BowlsView | None:
+    """The bowl schedule, or ``None`` (skip, never blank) when the board has no postseason games.
+
+    The ranked list's teams are featured: every game one of them plays (the favourite and the
+    followed teams) is in, whatever its state, and the rest of the slate fills the table with the
+    bowls still to be played. Nothing is drawn for a bowl that has been played unless a team of
+    the list was in it."""
+    games = _postseason_games(ctx)
+    if not games:
+        return None
+    team_list = {
+        t.strip().upper()
+        for t in (ctx.config.favourite_team, *getattr(ctx.config, "followed_teams", ()))
+        if t
+    }
+    mine = sorted(
+        (g for g in games if any(g.involves(t) for t in team_list)), key=lambda g: g.sort_key()
+    )
+    mine_ids = {g.id for g in mine}
+    rest = sorted(
+        (g for g in games if g.id not in mine_ids and g.is_pregame),
+        key=lambda g: (g.start_utc or datetime.max.replace(tzinfo=UTC), g.id),
+    )[:BOWL_FILL_ROWS]
+    rows = tuple(BowlRow(g, g.id in mine_ids, bowl_name(g.headline)) for g in (*mine, *rest))
+    return BowlsView(rows) if rows else None

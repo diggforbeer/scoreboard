@@ -1107,6 +1107,24 @@ them wins, as for hockey and the NFL; nothing is hand-made yet and no crest is e
 with no crest falls back to the text layout. Not shipped in the image or built by CI yet (workflow and image-layer
 changes are the owner's: tracked as an issue).
 
+## Bowl schedule and bowl previews
+
+`football/bowls.py` is the pure rule set: `bowl_name(headline)` -> `BowlName(short, cfp, major)` (a table keyed
+on the unchanging part of a bowl's name, since sponsors change yearly; the Playoff as `CFP QF FIESTA`; any
+other name in capitals, a trailing `BOWL` cut when long) and `game_day`. **A placeholder kickoff**
+(`FbGame.time_valid` false, ESPN's `timeValid`: the unslotted Playoff games sit at `05:00Z`, the evening
+before in the US) is never drawn as a time: the preview says `TBD` and the date comes from the feed's own
+`detail` (`1/1 - TBD`). `FbGame.venue_city` and `broadcasts` feed the preview's second top line: a
+postseason preview alternates the bowl's name with `CITY  NETWORK` every `DETAIL_SECONDS` (3), a pure
+function of the clock.
+`cfb_bowls` (`college_views.build_bowls`, `college_idle.draw_cfb_bowls`) is in the default college
+rotation and skips itself with no postseason games. It lists every game of the favourite and the
+followed teams (live first, results last) then the next `BOWL_FILL_ROWS` (8) bowls still to be played; a
+played bowl of nobody's is not shown. Its data is today's slate, the week's games and
+`IdleSnapshot.bowls_cached`, one `week=1&seasontype=3` fetch (hourly) made only while `cfb_bowls` is in
+the rotation (cache item `football:bowls`). **Following a bowl "slot" the way `TNF`/`SNF`/`MNF` follow a night
+is not built** (an issue holds the options).
+
 ## College demo and docs (#559)
 
 `scoreboard --demo --sport football` ends with the college steps (`football/college_demo.py`, appended in

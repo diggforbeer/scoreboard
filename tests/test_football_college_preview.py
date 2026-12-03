@@ -121,8 +121,8 @@ def test_a_bowl_is_named_by_its_note_and_only_in_the_postseason():
 def test_the_bowl_label_keeps_a_short_name_and_trims_a_long_one():
     assert _bowl_label("Rose Bowl") == "ROSE BOWL"
     assert _bowl_label("Cricket Celebration Bowl") == "CRICKET CELEBRATION"
-    assert _bowl_label("TransPerfect San Juan Bowl") == "TRANSPERFECT SAN JUAN"
-    assert _bowl_label("Frisco Football Classic") == "FRISCO FOOTBALL CLASSIC"
+    assert _bowl_label("TransPerfect San Juan Bowl") == "SAN JUAN", "a known sponsor is dropped"
+    assert _bowl_label("Frisco Football Classic") == "FRISCO CLASSIC"
     assert _bowl_label("") == "POSTSEASON" and _bowl_label("  ") == "POSTSEASON"
 
 

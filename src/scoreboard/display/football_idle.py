@@ -106,6 +106,12 @@ def draw_record_line(r: Renderer, canvas: Any, x: int, record: str, rank: int | 
         r.text(canvas, font, left + text_width(font, badge) + gap, 31, DIM, record)
 
 
+#: How long the preview's top line holds the bowl's name before showing its city and network.
+DETAIL_SECONDS = 3
+#: The city and network line: lighter than the dim of a status line, which was hard to read.
+DETAIL_COLOR = (150, 150, 150)
+
+
 def preview_top_line(r: Renderer, view: Any, room: int) -> str:
     """``THU NIGHT  WEEK 12`` if it fits ``room`` px, else the tag alone, else the week."""
     tags = [f"{view.tag}  {view.week}".strip(), view.tag, view.week] if view.tag else [view.week]
@@ -125,13 +131,20 @@ def draw_fb_preview(r: Renderer, canvas: Any, view: Any, now: datetime) -> None:
     draw_side_logo(r, canvas, view.home, r.width - RIGHT_DX)
     room = r.width - 48
     top = preview_top_line(r, view, room)
-    if top:
-        r.text_center(canvas, r.fonts.tiny, cx, 7, AMBER if view.tag else DIM, top)
-    local = view.start_utc.astimezone(r.tz)
-    r.text_center(
-        canvas, r.fonts.small, cx, 16, WHITE, f"{local:%a} {local.month}/{local.day}".upper()
+    detail = getattr(view, "detail", "")
+    color = (
+        AMBER if view.tag or getattr(view, "major", False) else (DETAIL_COLOR if detail else DIM)
     )
-    when = f"{local:%I:%M %p}".lstrip("0")
+    if detail and int(now.timestamp() // DETAIL_SECONDS) % 2:
+        # A postseason game's city and network take the bowl's line in turn.
+        top, color = r._fit_text(r.fonts.tiny, detail, room), DETAIL_COLOR
+    if top:
+        r.text_center(canvas, r.fonts.tiny, cx, 7, color, top)
+    local = view.start_utc.astimezone(r.tz)
+    day = getattr(view, "day", "") or f"{local:%a} {local.month}/{local.day}".upper()
+    r.text_center(canvas, r.fonts.small, cx, 16, WHITE, day)
+    # A placeholder kickoff (a bowl not slotted yet) would draw a time that is not real.
+    when = f"{local:%I:%M %p}".lstrip("0") if getattr(view, "time_known", True) else "TBD"
     r.text_center(canvas, r.fonts.large, cx, 28, WHITE, when)
     sides = (
         (view.away_record, getattr(view, "away_rank", None), LEFT_X),
