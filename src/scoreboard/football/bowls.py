@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
+from typing import Any
 
 #: The longest name the preview's top line and a schedule row hold (the tiny face).
 MAX_CHARS = 20
@@ -57,6 +58,9 @@ _SHORT: tuple[tuple[str, str], ...] = (
     ("arizona", "ARIZONA"),
     ("liberty", "LIBERTY"),
 )
+
+#: ``BowlName.short`` of the national championship game.
+TITLE_NAME = "CFP CHAMPIONSHIP"
 
 #: The six bowls that host the Playoff's quarterfinals and semifinals (the "New Year's Six").
 MAJORS = ("fiesta", "peach", "cotton", "rose", "orange", "sugar")
@@ -117,6 +121,25 @@ def bowl_name(headline: str) -> BowlName:
             return BowlName(short, False, False)
     host = _host(text)
     return BowlName(_fallback(headline) or "POSTSEASON", False, host is not None)
+
+
+def is_title_game(headline: str) -> bool:
+    """The Playoff's national championship game."""
+    return bowl_name(headline).short == TITLE_NAME
+
+
+def winner_of(game: Any) -> Any | None:
+    """The side that won a finished game (the feed's own ``winner`` flag, else the higher score),
+    ``None`` while it is live or if it is tied."""
+    if not getattr(game, "is_final", False):
+        return None
+    sides = (game.away, game.home)
+    flagged = [s for s in sides if s.winner is True]
+    if len(flagged) == 1:
+        return flagged[0]
+    if game.away.score == game.home.score:
+        return None
+    return max(sides, key=lambda s: s.score)
 
 
 _MONTH_DAY = re.compile(r"^\s*(\d{1,2})/(\d{1,2})\b")

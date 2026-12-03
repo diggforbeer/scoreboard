@@ -365,6 +365,17 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
         day="12/31",
     )
 
+    title_headline = "College Football Playoff National Championship"
+    title_preview = bowl_preview(
+        title_headline, datetime(2027, 1, 20, 1, 30, tzinfo=UTC), title=True
+    )
+    title_final = bowl(title_headline, "UGA", "TEX", 19, 20, state="post", a=31, h=24).game
+    title_final = dataclasses.replace(
+        title_final,
+        away=dataclasses.replace(title_final.away, winner=True),
+        home=dataclasses.replace(title_final.home, winner=False),
+    )
+
     return [
         step(Scene("fb_scores", fb_game=ranked), "cfb_scores_ranked"),
         step(Scene("fb_scores", fb_game=marquee), "cfb_scores_two_ranked"),
@@ -398,4 +409,6 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
         step(Scene("cfb_bowls", fb_idle=results), "cfb_bowls_played"),
         step(Scene("cfb_preview", fb_idle=alamo_preview), "cfb_preview_bowl"),
         step(Scene("cfb_preview", fb_idle=cfp_preview), "cfb_preview_cfp"),
+        step(Scene("cfb_preview", fb_idle=title_preview), "cfb_preview_title"),
+        step(Scene("fb_champion", fb_game=title_final, fb_elapsed=0.0), "cfb_champion"),
     ]

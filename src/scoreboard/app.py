@@ -1041,6 +1041,7 @@ class ScoreboardApp:
             utc_now=self.clock,
             wide=lambda: self.renderer.width >= 128,
             on_sound=lambda event: self._on_football_sound(event, college),
+            on_champion=self._on_champion if college else None,
             dates=self._dates_views,
             stocks=lambda: (self._stock_views(), self.settings.stocks.speed),
             league="college-football" if college else "nfl",
@@ -1075,6 +1076,14 @@ class ScoreboardApp:
             self.horn.play_ding()
             return
         self.horn.play_football(kind, college)
+
+    def _on_champion(self, game: Any) -> None:
+        """The lead college team just won the national title (#641): its touchdown sound plays.
+        Anyone else's title is silent. The audio switch, volume and button mute apply."""
+        log.info("National champion %s: lead team won, playing its sound", game.id)
+        if self._horn_muted():
+            return
+        self.horn.play_football("td", True)
 
     def current_mode(self) -> str:
         """``hockey`` or ``football``: the one place that says which sport is running (#346)."""
@@ -2985,6 +2994,10 @@ class ScoreboardApp:
             upset = self._college.upset_scene()
             if upset is not None:
                 return upset
+        if self._college is not None:
+            champion = self._college.champion_scene()
+            if champion is not None:
+                return champion
         mode = self._fb() if self._sport in FOOTBALL_SPORTS else None
         if mode is not None:
             return mode.scene()
@@ -4069,7 +4082,7 @@ class ScoreboardApp:
             self._draw_demo_college(scene)
             return
         mode = self._fb() if self._sport == "college" else None
-        if mode is None and scene.kind == "fb_upset":
+        if mode is None and scene.kind in ("fb_upset", "fb_champion"):
             mode = self._college  # an upset alert over hockey or the NFL: still the FBS's teams
         if mode is None:
             self._draw_scene(scene)
@@ -4192,6 +4205,8 @@ class ScoreboardApp:
             r.draw_fb_redzone(self.canvas, scene.fb_game, scene.fb_elapsed)
         elif scene.kind == "fb_upset":
             r.draw_fb_upset(self.canvas, scene.fb_game, scene.fb_upset, scene.fb_elapsed)
+        elif scene.kind == "fb_champion":
+            r.draw_fb_champion(self.canvas, scene.fb_game, scene.fb_elapsed)
         elif scene.kind == "fb_schedule":
             r.draw_fb_schedule(self.canvas, scene.fb_idle, self.clock())
         elif scene.kind == "fb_week":

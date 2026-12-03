@@ -1107,6 +1107,18 @@ them wins, as for hockey and the NFL; nothing is hand-made yet and no crest is e
 with no crest falls back to the text layout. Not shipped in the image or built by CI yet (workflow and image-layer
 changes are the owner's: tracked as an issue).
 
+## National champion (#641)
+
+`football/bowls.py` `is_title_game` / `winner_of`; `FootballMode.champion_scene` (a takeover like the upset
+alert, any sport on screen, 128px only, college only) shows `fb_champion` (`display/football_champion.py`)
+for `final_hold_minutes` after a **watched** title game goes final (`_final_since`, so a board that joins
+late shows nothing, as for every final). `[football] champion_screen` (default on) switches it and the
+title preview's trophy (`PreviewView.title`). Sound (`FootballMode._note_champion` -> `app._on_champion`,
+the lead team's college touchdown sound, once, button mute applies): **only when the lead team wins**
+(owner's call, 2026-12-03); anyone else's title is silent. Shown for any winner, ranked or not (the open
+question in #641). Unverified against a live title game: the feed is assumed to mark it `STATUS_FINAL`
+with the headline's `National Championship`.
+
 ## Bowl schedule and bowl previews
 
 `football/bowls.py` is the pure rule set: `bowl_name(headline)` -> `BowlName(short, cfp, major)` (a table keyed

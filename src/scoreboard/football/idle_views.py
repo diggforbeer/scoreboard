@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from .bowls import bowl_name, game_day
+from .bowls import TITLE_NAME, bowl_name, game_day
 from .teams import is_team, team, team_by_id
 
 if TYPE_CHECKING:
@@ -118,6 +118,8 @@ class PreviewView:
     day: str = ""
     #: A Playoff game or a major bowl: its name is drawn in amber.
     major: bool = False
+    #: The national championship game: the preview gets the trophy (#641).
+    title: bool = False
 
 
 def _known(abbrev: str) -> bool:
@@ -303,10 +305,10 @@ def build_college_preview(ctx: IdleContext) -> PreviewView | None:
         week = event.week if event.week is not None else week
         headline = headline or event.headline
     tag = game_tag(start, season_type)
-    detail, day, time_known, major = "", "", True, False
+    detail, day, time_known, major, title = "", "", True, False, False
     if season_type == POSTSEASON:
         name = bowl_name(headline)
-        label, major = name.short, name.major
+        label, major, title = name.short, name.major, name.short == TITLE_NAME
         detail = _bowl_detail(event)
         if event is not None and not event.time_valid:
             time_known = False
@@ -331,6 +333,7 @@ def build_college_preview(ctx: IdleContext) -> PreviewView | None:
         time_known=time_known,
         day=day,
         major=major,
+        title=title,
     )
 
 

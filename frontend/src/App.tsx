@@ -218,6 +218,7 @@ interface FootballRotationConfig {
   college_poll: string
   college_scores: string
   upset_alert: boolean
+  champion_screen: boolean
   upset_seconds: number
   upset_min_gap: number
   cfp_field: number
@@ -2557,6 +2558,28 @@ function App() {
                     For the <code>cfb_scores</code> screen in the Idle rotation; ranked games come
                     first either way.
                   </div>
+                </div>
+              </div>
+              <div className="form-check mt-3">
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  id="college-champion-screen"
+                  checked={footballRotation.champion_screen}
+                  onChange={(e) =>
+                    footballRotationSave.edit({
+                      ...footballRotation,
+                      champion_screen: e.target.checked,
+                    })
+                  }
+                />
+                <label className="form-check-label" htmlFor="college-champion-screen">
+                  National champion
+                </label>
+                <div className="form-text">
+                  A gold trophy on the championship game's preview, and a NATIONAL CHAMPIONS screen
+                  for the winner once it is final (held for the final hold). Your lead team's
+                  touchdown sound plays only if it wins the title; anyone else's is silent.
                 </div>
               </div>
               <div className="form-check mt-3">

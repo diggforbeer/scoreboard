@@ -1482,6 +1482,12 @@ class Renderer:
 
         football_upset.draw_fb_upset(self, canvas, game, upset, seconds)
 
+    def draw_fb_champion(self, canvas: Any, game: Any, seconds: float) -> None:
+        """The national champion, once the title game is final (#641)."""
+        from . import football_champion
+
+        football_champion.draw_fb_champion(self, canvas, game, seconds)
+
     def draw_fb_preview(self, canvas: Any, view: Any, now: Any) -> None:
         """The football next-game preview (#424); see ``football_idle``."""
         from . import football_idle

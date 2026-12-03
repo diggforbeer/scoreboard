@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from ..football.models import FbGame
 from ..football.teams import is_team, team_color
 from .fonts import text_width
+from .football_champion import GOLD, GOLD_LIGHT, TROPHY_MINI, draw_trophy
 from .football_scenes import DIM, LIVE, RANK_COLOR, RED_ZONE, UNKNOWN_TEAM, WHITE
 
 if TYPE_CHECKING:
@@ -138,8 +139,16 @@ def draw_fb_preview(r: Renderer, canvas: Any, view: Any, now: datetime) -> None:
     if detail and int(now.timestamp() // DETAIL_SECONDS) % 2:
         # A postseason game's city and network take the bowl's line in turn.
         top, color = r._fit_text(r.fonts.tiny, detail, room), DETAIL_COLOR
+    title = bool(getattr(view, "title", False))
+    if title and top and top == view.week:
+        # The championship game's name shimmers gold with a small trophy either side (#641).
+        color = GOLD if int(now.timestamp()) % 2 else GOLD_LIGHT
     if top:
         r.text_center(canvas, r.fonts.tiny, cx, 7, color, top)
+        if title and top == view.week:
+            half = text_width(r.fonts.tiny, top) // 2 + 3
+            draw_trophy(canvas, TROPHY_MINI, cx - half - 5, 2)
+            draw_trophy(canvas, TROPHY_MINI, cx + half, 2)
     local = view.start_utc.astimezone(r.tz)
     day = getattr(view, "day", "") or f"{local:%a} {local.month}/{local.day}".upper()
     r.text_center(canvas, r.fonts.small, cx, 16, WHITE, day)

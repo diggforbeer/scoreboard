@@ -658,9 +658,13 @@ class FootballConfig:
     upset_min_gap: int = 1
     #: The line on the CFP rankings screen after this many teams (#585).
     cfp_field: int = CFP_FIELD_DEFAULT
+    #: The national champion screen after the title game and the trophy on its preview (#641). The
+    #: lead team's sound plays only when it wins; anyone else's title is silent.
+    champion_screen: bool = True
 
     def __post_init__(self) -> None:
         self.upset_alert = bool(self.upset_alert)
+        self.champion_screen = bool(self.champion_screen)
         try:
             seconds = float(self.upset_seconds)
         except (TypeError, ValueError):

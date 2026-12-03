@@ -2400,6 +2400,7 @@ def test_sends_football_s_own_settings_without_a_rotation_of_its_own(app_dir, co
         "upset_seconds": 8.0,
         "upset_min_gap": 1,
         "cfp_field": 12,
+        "champion_screen": True,
     }
     assert "defaults" not in message and "screens" not in message
     assert message["college"] == {

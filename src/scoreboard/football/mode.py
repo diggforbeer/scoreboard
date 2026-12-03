@@ -28,6 +28,7 @@ from ..important_dates import pick as pick_date
 from ..stocks import is_moving as stocks_is_moving
 from ..stocks import scroll_px as stocks_scroll_px
 from .api import LEAGUE_COLLEGE, LEAGUE_NFL, MIN_POLL_SECONDS
+from .bowls import is_title_game, winner_of
 from .director import Director, Timings, timings_from
 from .idle import (
     POLLS_TTL,
@@ -110,6 +111,7 @@ class FootballMode:
         timings: Callable[[], Timings] | None = None,
         wide: Callable[[], bool] = lambda: True,
         on_sound: Callable[[Any], None] | None = None,
+        on_champion: Callable[[FbGame], None] | None = None,
         dates: Callable[[], Sequence[Any]] = lambda: (),
         stocks: Callable[[], tuple[Sequence[Any], float]] = lambda: ((), 20.0),
         league: str = LEAGUE_NFL,
@@ -146,6 +148,9 @@ class FootballMode:
         self._utc_now = utc_now
         #: Whether the panel is 128px wide: the idle screens are drawn for that width only.
         self._wide = wide
+        #: Called once when the title game is won by the lead team (#641); college only.
+        self._on_champion = on_champion
+        self._champion_fired: set[int] = set()
         #: Final games' first sighting while live, per game id, so the hold after the whistle is
         #: timed from the end of the game we watched (a board that joins late gets no hold).
         self._seen_live: set[int] = set()
@@ -389,6 +394,7 @@ class FootballMode:
             elif game.is_final and game.id in self._seen_live:
                 self._final_since.setdefault(game.id, now)
         if self.league == LEAGUE_COLLEGE:
+            self._note_champion()
             # The upset alert watches the whole slate, whichever sport is on screen.
             cfg = self._football() if self._football else None
             if getattr(cfg, "upset_alert", True):
@@ -397,6 +403,45 @@ class FootballMode:
                     getattr(cfg, "upset_min_gap", 1),
                     self._upset_teams(cfg),
                 )
+
+    def _title_game(self) -> FbGame | None:
+        """The national championship game if we watched it end, else ``None``."""
+        for game in self.snapshot.games or ():
+            if game.is_final and game.id in self._final_since and is_title_game(game.headline):
+                return game
+        return None
+
+    def _note_champion(self) -> None:
+        """The title game just ended: if the lead team won, play its sound, once (#641)."""
+        cfg = self._football() if self._football else None
+        if not getattr(cfg, "champion_screen", True) or self._on_champion is None:
+            return
+        game = self._title_game()
+        if game is None or game.id in self._champion_fired:
+            return
+        self._champion_fired.add(game.id)
+        winner = winner_of(game)
+        lead = getattr(cfg, "favourite_team", "") or ""
+        if winner is not None and lead and winner.abbrev == lead.strip().upper():
+            self._on_champion(game)
+
+    def champion_scene(self) -> Scene | None:
+        """``fb_champion`` for the final hold after the title game, or ``None``. Any sport may be
+        on screen, like the upset alert; 128px only; off with ``champion_screen``."""
+        from ..scene import Scene
+
+        if self.league != LEAGUE_COLLEGE or not self._wide():
+            return None
+        cfg = self._football() if self._football else None
+        if not getattr(cfg, "champion_screen", True):
+            return None
+        game = self._title_game()
+        if game is None:
+            return None
+        age = self._monotonic() - self._final_since[game.id]
+        if age >= float(getattr(cfg, "final_hold_minutes", 30.0)) * 60:
+            return None
+        return Scene("fb_champion", fb_game=game, fb_elapsed=age, animating=True)
 
     @staticmethod
     def _upset_teams(cfg: Any) -> tuple[str, ...]:
