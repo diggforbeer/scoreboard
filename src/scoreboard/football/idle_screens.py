@@ -16,10 +16,12 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from .college_views import (
+    BowlsView,
     ConferenceView,
     PollView,
     ScoresView,
     build_ap,
+    build_bowls,
     build_cfp,
     build_conference,
     build_scores,
@@ -157,3 +159,10 @@ def _college_preview(ctx: IdleContext) -> PreviewView | None:
 def _college_scores(ctx: IdleContext) -> ScoresView | None:
     """The opt-in scores grid (#556): the slate already polled, four games a page."""
     return build_scores(ctx)
+
+
+@idle_screen("cfb_bowls")
+def _college_bowls(ctx: IdleContext) -> BowlsView | None:
+    """The bowl schedule: the ranked list's bowls first, then the next ones; skipped when the board
+    has no postseason games."""
+    return build_bowls(ctx)

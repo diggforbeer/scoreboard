@@ -1311,8 +1311,23 @@ The `college-football` branch adds the FBS as its own sport in the ranked `[[tea
 | `cfb_cfp`: The College Football Playoff rankings: the AP's layout with the conference, and a red line after the last team in the field (`cfp_field`, default 12). | `cfb_conference`: The lead team's conference table, scrolling: seed, conference record, overall record, streak. |
 | ![cfb_preview](docs/football/cfb_preview.png) | ![cfb_scores_grid](docs/football/cfb_scores_grid.png) |
 | `cfb_preview`: The lead team's next game, with both teams' numbers and records. | `cfb_scores_grid`: The opt-in scores grid, ranked games first (page 1 of 2). |
-| ![cfb_scores_grid_page2](docs/football/cfb_scores_grid_page2.png) |  |
-| `cfb_scores_grid_page2`: Page 2: the rest of the slate. |  |
+| ![cfb_scores_grid_page2](docs/football/cfb_scores_grid_page2.png) | ![cfb_bowls](docs/football/cfb_bowls.png) |
+| `cfb_scores_grid_page2`: Page 2: the rest of the slate. | `cfb_bowls`: The bowl schedule: the ranked list's bowl first (white, a bar beside it), then the next bowls by date; a Playoff game or major bowl is named in amber, a side not chosen yet is `TBD`. |
+| ![cfb_bowls_played](docs/football/cfb_bowls_played.png) | ![cfb_preview_bowl](docs/football/cfb_preview_bowl.png) |
+| `cfb_bowls_played`: Once under way a row says `LIVE` or `FINAL` with the score; the ranked list's games stay in, other played bowls drop out. | `cfb_preview_bowl`: A bowl's preview: the bowl's name (sponsor dropped), then every 3 seconds its city and network in its place (`SAN ANTONIO  ESPN`). |
+| ![cfb_preview_cfp](docs/football/cfb_preview_cfp.png) | ![cfb_preview_title](docs/football/cfb_preview_title.png) |
+| `cfb_preview_cfp`: A Playoff game not yet slotted: ESPN's placeholder time is not drawn (`TBD`, and the date read from the feed's own detail, since the placeholder `05:00Z` is the evening before in the US). | `cfb_preview_title`: The national championship's preview: the name shimmers gold with a small trophy either side (#641). |
+| ![cfb_champion](docs/football/cfb_champion.png) |  |
+| `cfb_champion`: The national champion, once the title game is final: `NATIONAL CHAMPIONS` in gold, the winner in its colours, a trophy each side and twinkling confetti, then the score. Held for `final_hold_minutes`, any sport on screen, 128px only. The lead team's touchdown sound plays only if it won the title; otherwise silent. One switch, `[football] champion_screen` (default on; the admin page's College football card), covers it and the preview's trophy. |  |
+
+**Bowl season.** `cfb_bowls` is in the default college rotation and skips itself outside bowl season.
+Its games come from today's slate, the week's games and a request of its own for the whole
+postseason (`week=1&seasontype=3`, one ~140 KB fetch an hour, made only while the screen is in the
+rotation, so it has its games before the scoreboard's own week turns to the postseason). "Ranked list"
+means the favourite and the followed teams: every game one of them plays is in, whatever its state;
+the rest of the table is the next eight bowls still to be played. Names come from
+`football/bowls.py`, keyed on the part of a bowl's name that does not change (`alamo`), not its sponsor,
+and a Playoff game reads `CFP QF FIESTA` / `CFP SF ORANGE` / `CFP CHAMPIONSHIP`.
 
 ## Mockups
 

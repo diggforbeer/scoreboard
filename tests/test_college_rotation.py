@@ -64,6 +64,7 @@ def test_every_college_screen_is_college_s_and_a_valid_rotation_row():
         "cfb_week",
         "cfb_schedule",
         "cfb_scores",
+        "cfb_bowls",
     )
     for screen in COLLEGE_SCREENS:
         assert screen_sport(screen) == C and screen in VALID_ROTATION_SCREENS
@@ -90,7 +91,8 @@ def test_the_default_college_rotation_is_the_next_game_first_and_ends_on_the_clo
     names = [s for s, _ in DEFAULT_COLLEGE_ROTATION]
     assert names[0] == "cfb_preview" and names[-1] == "clock"
     assert set(names) <= set(COLLEGE_SCREENS) | {"clock"}
-    assert "cfb_cfp" not in names and "cfb_scores" not in names, "the opt-in ones"
+    assert not {"cfb_cfp", "cfb_scores"} & set(names), "the opt-in ones"
+    assert "cfb_bowls" in names, "skipped by itself outside bowl season"
     assert DEFAULT_FOOTBALL_ROTATION[0][0] == "fb_preview", "the NFL's is unchanged"
 
 

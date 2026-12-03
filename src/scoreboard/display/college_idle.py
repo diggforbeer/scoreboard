@@ -265,3 +265,78 @@ def draw_cfb_scores(r: Any, canvas: Any, view: Any, page: int = 0) -> None:
 @college_screen("cfb_scores")
 def _draw_scores(r: Any, canvas: Any, scene: Any, now: Any) -> None:
     draw_cfb_scores(r, canvas, scene.fb_idle, scene.fb_page)
+
+
+# -- the bowl schedule (cfb_bowls) ----------------------------------------------------------------
+
+from ..football.bowls import game_day  # noqa: E402
+from ..football.idle_views import PLACEHOLDERS  # noqa: E402
+
+#: Columns of a bowl row: the date (or ``LIVE`` / ``FINAL``) at the left, the bowl's name, the
+#: matchup at the right edge.
+BOWL_DATE_X = 3
+BOWL_NAME_X = 30
+BOWL_RIGHT_PAD = 2
+#: Space between the pieces of a matchup (``UGA`` ``v`` ``TEX``).
+BOWL_GAP = 3
+#: A side not chosen yet (``TBD``) and the ``v``: below the grey of a row, still readable.
+UNDECIDED = (110, 110, 110)
+
+
+def _bowl_when(r: Any, game: Any) -> tuple[str, tuple[int, int, int]]:
+    if game.is_live:
+        return "LIVE", LIVE
+    if game.is_final:
+        return "FINAL", FINAL
+    day = game_day(game, r.tz)
+    return (f"{day[0]}/{day[1]}" if day else "TBD"), GREY
+
+
+def _bowl_side(side: Any) -> tuple[str, tuple[int, int, int]]:
+    if side.abbrev.strip().upper() in PLACEHOLDERS:
+        return "TBD", UNDECIDED
+    return side.abbrev, team_color(side.abbrev) if is_team(side.abbrev) else UNKNOWN_TEAM
+
+
+def _bowl_matchup(game: Any) -> list[tuple[str, tuple[int, int, int]]]:
+    """What the right block says: ``UGA v TEX`` before the game (a side not chosen yet is a dim
+    ``TBD``; neither chosen is one ``TBD``), ``UGA 31 TEX 24`` once there is a score."""
+    away, home = _bowl_side(game.away), _bowl_side(game.home)
+    if away[0] == "TBD" and home[0] == "TBD":
+        return [("TBD", UNDECIDED)]
+    if game.is_pregame:
+        return [away, ("v", UNDECIDED), home]
+    return [away, (str(game.away.score), WHITE), home, (str(game.home.score), WHITE)]
+
+
+def draw_cfb_bowls(r: Any, canvas: Any, view: Any, scroll: int = 0) -> None:
+    """The bowl schedule as a scrolling table, a game a row: the date (``LIVE`` or ``FINAL`` once
+    it is under way), the bowl's name, the matchup in the teams' colours at the right edge. The
+    ranked list's own bowls are white with a bar beside them, the rest grey; the Playoff and the
+    six major bowls are named in amber. Scrolls like the polls."""
+    canvas.Clear()
+    font = r.fonts.tiny
+    for i, row in enumerate(view.rows):
+        y = 1 + i * ROW_HEIGHT + (ROW_HEIGHT - 2) - scroll
+        if y < 0 or y - ROW_HEIGHT >= r.height:
+            continue  # scrolled clear of the panel
+        ink = WHITE if row.mine else GREY
+        if row.mine:
+            for dy in range(-4, 1):
+                canvas.SetPixel(0, y + dy, *WHITE)
+        when, when_color = _bowl_when(r, row.game)
+        r.text(canvas, font, BOWL_DATE_X, y, when_color if row.game.is_live else ink, when)
+        pieces = _bowl_matchup(row.game)
+        total = sum(text_width(font, t) for t, _ in pieces) + BOWL_GAP * (len(pieces) - 1)
+        x = r.width - BOWL_RIGHT_PAD - total
+        for text, color in pieces:
+            r.text(canvas, font, x, y, color, text)
+            x += text_width(font, text) + BOWL_GAP
+        room = r.width - BOWL_RIGHT_PAD - total - BOWL_GAP - BOWL_NAME_X
+        name = r._fit_text(font, row.name.short, room)
+        r.text(canvas, font, BOWL_NAME_X, y, AMBER if row.name.major else ink, name)
+
+
+@college_screen("cfb_bowls")
+def _draw_bowls(r: Any, canvas: Any, scene: Any, now: Any) -> None:
+    draw_cfb_bowls(r, canvas, scene.fb_idle, scene.scroll_px)

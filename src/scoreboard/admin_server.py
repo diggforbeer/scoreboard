@@ -633,6 +633,7 @@ def _football_rotation_payload(settings: Settings) -> dict[str, object]:
             "upset_seconds": cfg.upset_seconds,
             "upset_min_gap": cfg.upset_min_gap,
             "cfp_field": cfg.cfp_field,
+            "champion_screen": cfg.champion_screen,
         },
         "college": {
             "polls": list(COLLEGE_POLL_CHOICES),
@@ -1567,6 +1568,10 @@ def _coerce_college(data: dict[str, object], values: dict[str, object]) -> None:
             if data[key] not in choices:
                 raise ValueError(json.dumps({key: f"must be one of {', '.join(choices)}"}))
             values[key] = data[key]
+    if "champion_screen" in data:
+        if not isinstance(data["champion_screen"], bool):
+            raise ValueError(json.dumps({"champion_screen": "must be true or false"}))
+        values["champion_screen"] = data["champion_screen"]
     if "upset_alert" in data:
         if not isinstance(data["upset_alert"], bool):
             raise ValueError(json.dumps({"upset_alert": "must be true or false"}))

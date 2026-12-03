@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+from .bowls import TITLE_NAME, bowl_name, game_day
 from .teams import is_team, team, team_by_id
 
 if TYPE_CHECKING:
@@ -108,6 +109,17 @@ class PreviewView:
     #: A college team's number in the chosen poll (#554); ``None`` unranked, and always for the NFL.
     away_rank: int | None = None
     home_rank: int | None = None
+    #: A postseason game's ``ARLINGTON  ABC``: the venue's city and the network, which the top line
+    #: shows in turn with the bowl's name. Empty for any other game and when the feed has neither.
+    detail: str = ""
+    #: ``False`` when the kickoff is a placeholder (a bowl not yet slotted): the large line says
+    #: ``TBD`` and ``day`` replaces the weekday and date, which a placeholder time would get wrong.
+    time_known: bool = True
+    day: str = ""
+    #: A Playoff game or a major bowl: its name is drawn in amber.
+    major: bool = False
+    #: The national championship game: the preview gets the trophy (#641).
+    title: bool = False
 
 
 def _known(abbrev: str) -> bool:
@@ -222,13 +234,18 @@ TOP_LINE_CHARS = 20
 
 
 def _bowl_label(headline: str) -> str:
-    """The bowl's name for the top line, upper case; a name too long for the line loses its last
-    word ``BOWL`` first (``CRICKET CELEBRATION``), then the display ellipsises it. ``POSTSEASON``
-    when the feed named no game."""
-    name = headline.strip().upper()
-    if len(name) > TOP_LINE_CHARS and name.endswith(" BOWL"):
-        name = name[: -len(" BOWL")]
-    return name or "POSTSEASON"
+    """The bowl's name for the top line (``football/bowls.py``: the sponsor dropped from a name it
+    knows, a Playoff game as ``CFP QF FIESTA``, any other name in capitals with a trailing ``BOWL``
+    cut when it is too long). ``POSTSEASON`` when the feed named no game."""
+    return bowl_name(headline).short
+
+
+def _bowl_detail(game: FbGame | None) -> str:
+    """``ARLINGTON  ABC``: the city and the network, whichever the feed gave."""
+    if game is None:
+        return ""
+    network = game.broadcasts[0] if game.broadcasts else ""
+    return "  ".join(part.upper() for part in (game.venue_city, network) if part)
 
 
 def build_college_preview(ctx: IdleContext) -> PreviewView | None:
@@ -288,8 +305,15 @@ def build_college_preview(ctx: IdleContext) -> PreviewView | None:
         week = event.week if event.week is not None else week
         headline = headline or event.headline
     tag = game_tag(start, season_type)
+    detail, day, time_known, major, title = "", "", True, False, False
     if season_type == POSTSEASON:
-        label = _bowl_label(headline)
+        name = bowl_name(headline)
+        label, major, title = name.short, name.major, name.short == TITLE_NAME
+        detail = _bowl_detail(event)
+        if event is not None and not event.time_valid:
+            time_known = False
+            when = game_day(event, ZoneInfo("UTC"))
+            day = f"{when[0]}/{when[1]}" if when else ""
     else:
         label = f"WEEK {week}" if week is not None else ""
         resumes = _bye_next_week(ctx, schedule, favourite)
@@ -305,6 +329,11 @@ def build_college_preview(ctx: IdleContext) -> PreviewView | None:
         home_record=event.home.record if event is not None else "",
         away_rank=_rank_in(ctx, away),
         home_rank=_rank_in(ctx, home),
+        detail=detail,
+        time_known=time_known,
+        day=day,
+        major=major,
+        title=title,
     )
 
 

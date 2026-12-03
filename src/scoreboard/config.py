@@ -328,6 +328,7 @@ VALID_ROTATION_SCREENS = (
     "cfb_week",
     "cfb_schedule",
     "cfb_scores",
+    "cfb_bowls",
 )
 
 #: Rotation screen names a release renamed: still accepted in a saved config, mapped to the
@@ -350,6 +351,7 @@ COLLEGE_SCREENS = (
     "cfb_week",
     "cfb_schedule",
     "cfb_scores",
+    "cfb_bowls",
 )
 #: Football's screens plus the clock, which both sports draw: what football's default rotation is
 #: made of.
@@ -396,15 +398,17 @@ DEFAULT_FOOTBALL_ROTATION: tuple[tuple[str, float], ...] = (
     ("clock", 6.0),
 )
 #: What college's part of the idle rotation is when ``[[rotation]]`` is absent or empty (#579): the
-#: next game, the AP Top 25, the conference table, the week's games, the schedule, the clock. The
-#: CFP rankings and the scores grid are opt-in, like the other grids. A name whose screen is not
-#: built yet is skipped, so each screen joins the default by arriving.
+#: next game, the AP Top 25, the conference table, the week's games, the schedule, the bowl
+#: schedule (skipped outside bowl season), the clock. The CFP rankings and the scores grid are
+#: opt-in, like the other grids. A name whose screen is not built yet is skipped, so each screen
+#: joins the default by arriving.
 DEFAULT_COLLEGE_ROTATION: tuple[tuple[str, float], ...] = (
     ("cfb_preview", 8.0),
     ("cfb_ap", 8.0),
     ("cfb_conference", 8.0),
     ("cfb_week", 10.0),
     ("cfb_schedule", 8.0),
+    ("cfb_bowls", 8.0),
     ("clock", 6.0),
 )
 
@@ -654,9 +658,13 @@ class FootballConfig:
     upset_min_gap: int = 1
     #: The line on the CFP rankings screen after this many teams (#585).
     cfp_field: int = CFP_FIELD_DEFAULT
+    #: The national champion screen after the title game and the trophy on its preview (#641). The
+    #: lead team's sound plays only when it wins; anyone else's title is silent.
+    champion_screen: bool = True
 
     def __post_init__(self) -> None:
         self.upset_alert = bool(self.upset_alert)
+        self.champion_screen = bool(self.champion_screen)
         try:
             seconds = float(self.upset_seconds)
         except (TypeError, ValueError):
