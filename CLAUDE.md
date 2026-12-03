@@ -990,12 +990,15 @@ pass to "complete" the screen guide or make it cover every scene kind (its
 never to document it.
 
 The **Christmas tree eggs** (#509: the "Very full, lots of sap." quote, a squirrel, the tree on
-fire; `display/holiday.py`, `tree_egg()`, drawn by `Renderer.draw_christmas_tree(..., egg)`) are the
+fire; `display/holiday.py`, `ScoreboardApp._tree_egg()`, drawn by `Renderer.draw_christmas_tree(..., egg)`) are the
 same family and the same rule: **never documented user-facing** (README.md, `screens.md`, demo
-mode, rendered images), by the owner's call; `test_holiday.py`'s fence tests pin it. Each is a pure
-function of the wall clock: 30s windows, a seeded roll per kind (quote 1 in 120, squirrel 1 in 240,
-fire 1 in 1440 windows), playing from the window's top for its own length, so there is no state and
-no setting. Only the squirrel and the fire hold the fast animation loop (`_egg_animating`). Tests
+mode, rendered images), by the owner's call; `test_holiday.py`'s fence tests pin it. They are paced like
+the turkey run below, by the owner's call (2026-12-03): one timer drawn from the Holiday Cheer
+**`flyby_frequency`** gap range, stretched `TREE_EGG_GAP_FACTOR` (3) times so they are rarer than the
+fly-bys (occasional: about an hour; rare: about three), started on the first draw of the tree once due;
+`pick_tree_egg` then picks one of the three by weight (`TREE_EGGS`: quote 6, squirrel 3, fire 1, so
+the fire is one in ten), each playing for its own length. No setting of their own (the old fixed
+wall-clock roll, 1 in 120 / 240 / 1440 windows, is gone). Only the squirrel and the fire hold the fast animation loop (`_egg_animating`). Tests
 draw them with an explicit `egg=` and assert structure only (no snapshots, again like the blowout).
 Hardware cost at 20fps on a Pi 4 is unverified (#4).
 The **Thanksgiving turkey run** (#516) is the same family on the `thanksgiving` screen, but paced
@@ -1020,7 +1023,7 @@ documented user-facing (no `screens.md` picture, no demo step), pinned by the sa
 `ScoreboardApp.run_eggs`): a hidden flag (`argparse.SUPPRESS`, absent from `--help`, README and
 `screens.md`) that loops every egg on the real panel, or plays just the one named. Each is a `plan()`
 of `Phase`s (a calm moment, the egg, a calm moment). The tree eggs hold the tree screen's date in
-December (the turkey's in November) and override `_tree_egg()` with `_egg_show`, so the normal roll is untouched; the blowout is
+December (the turkey's in November) and override `_tree_egg()` with `_egg_show`, so the normal timer is untouched; the blowout is
 a synthetic final; April Fools shows the live game and the standings plain, then relabelled NSH ->
 MIL by forcing `april_fools_active` for those phases. The holiday fly-bys are documented features,
 already in `--demo`, so they are not in the tour.

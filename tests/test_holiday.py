@@ -980,35 +980,66 @@ def test_holiday_is_an_opt_in_rotation_screen():
 # -- Christmas tree Easter eggs (#509) -----------------------------------------
 
 
-def test_tree_egg_roll_is_a_pure_function_of_the_clock():
-    from scoreboard.display.holiday import TREE_EGG_WINDOW_SECONDS, tree_egg
-
-    start = 1_800_000_000.0
-    first = [tree_egg(start + i * TREE_EGG_WINDOW_SECONDS) for i in range(5000)]
-    again = [tree_egg(start + i * TREE_EGG_WINDOW_SECONDS) for i in range(5000)]
-    assert first == again
-    kinds = [egg[0] for egg in first if egg]
-    # Roughly 1 in 120 and 1 in 240 windows; generous bounds, the seeds are fixed.
-    assert 20 <= kinds.count("quote") <= 70
-    assert 8 <= kinds.count("squirrel") <= 40
-    assert kinds.count("fire") <= 12, "the fire is the rarest"
+def _tree_app(holiday_app, frequency="occasional"):
+    app, src, now = holiday_app
+    now["t"] = datetime(2026, 12, 13, 18, 0, tzinfo=UTC)
+    app.settings.holiday.flyby_frequency = frequency
+    return app, src
 
 
-def test_tree_egg_only_plays_for_its_length_from_the_top_of_a_window():
-    from scoreboard.display.holiday import TREE_EGG_WINDOW_SECONDS, TREE_EGGS, tree_egg
+@pytest.mark.parametrize("frequency", ["rare", "occasional", "frequent"])
+def test_tree_eggs_follow_the_holiday_frequency_but_less_often(holiday_app, frequency):
+    from scoreboard.config import FLYBY_FREQUENCIES
+    from scoreboard.display.holiday import TREE_EGG_GAP_FACTOR, TREE_EGGS
 
-    seconds = {kind: s for kind, _odds, s in TREE_EGGS}
-    start = 1_800_000_000.0
-    hit = next(
-        (start + i * TREE_EGG_WINDOW_SECONDS, tree_egg(start + i * TREE_EGG_WINDOW_SECONDS))
-        for i in range(5000)
-        if tree_egg(start + i * TREE_EGG_WINDOW_SECONDS)
+    app, src = _tree_app(holiday_app, frequency)
+    shortest, longest = (
+        m * 60 * TREE_EGG_GAP_FACTOR for m in FLYBY_FREQUENCIES[frequency].gap_minutes
     )
-    top, egg = hit
-    kind, age = egg
-    assert age == pytest.approx(0.0, abs=1e-6)
-    assert tree_egg(top + seconds[kind] - 0.01) == (kind, pytest.approx(seconds[kind] - 0.01))
-    assert tree_egg(top + seconds[kind] + 0.01) is None
+    assert TREE_EGG_GAP_FACTOR > 1, "rarer than the fly-bys"
+    assert app._tree_egg() is None, "nothing the moment the screen first appears"
+    gap = app._tree_next_at - src.monotonic()
+    assert shortest <= gap <= longest
+    src.now += gap - 1
+    assert app._tree_egg() is None, "not yet"
+    src.now += 1
+    kind, age = app._tree_egg()
+    assert kind in {k for k, _w, _s in TREE_EGGS} and age == 0.0
+    seconds = {k: s for k, _w, s in TREE_EGGS}[kind]
+    src.now += seconds - 0.5
+    assert app._tree_egg() == (kind, pytest.approx(seconds - 0.5))
+    src.now += 1
+    assert app._tree_egg() is None, "over after its own length"
+    assert shortest <= app._tree_next_at - src.monotonic() <= longest
+
+
+def test_a_rarer_setting_makes_the_tree_eggs_wait_longer(holiday_app):
+    gaps = {}
+    for frequency in ("frequent", "rare"):
+        app, src = _tree_app(holiday_app, frequency)
+        app.holiday_overlay.rng = random.Random(1)
+        app._tree_next_at = None
+        app._tree_egg()
+        gaps[frequency] = app._tree_next_at - src.monotonic()
+    assert gaps["rare"] > gaps["frequent"]
+
+
+def test_the_tree_egg_waits_for_its_screen_once_it_is_due(holiday_app):
+    app, src = _tree_app(holiday_app)
+    app._tree_egg()
+    src.now += 5 * 3600
+    assert app._tree_started is None
+    assert app._tree_egg()[1] == 0.0, "plays straight away when the tree comes up"
+
+
+def test_the_pick_is_random_and_the_fire_is_the_rarest():
+    from scoreboard.display.holiday import pick_tree_egg
+
+    rng = random.Random(7)
+    picks = [pick_tree_egg(rng) for _ in range(3000)]
+    counts = {k: picks.count(k) for k in ("quote", "squirrel", "fire")}
+    assert all(counts.values()), "all three come up"
+    assert counts["fire"] < counts["squirrel"] < counts["quote"]
 
 
 def test_squirrel_rises_looks_left_then_right_then_sinks():
@@ -1021,13 +1052,13 @@ def test_squirrel_rises_looks_left_then_right_then_sinks():
     assert squirrel_pose(3.0) == (1, SQUIRREL_HEIGHT), "looking right"
     sinking = squirrel_pose(4.6)
     assert sinking is not None and sinking[1] < SQUIRREL_HEIGHT
-    assert squirrel_pose(dict((k, s) for k, _o, s in TREE_EGGS)["squirrel"]) is None
+    assert squirrel_pose(dict((k, s) for k, _w, s in TREE_EGGS)["squirrel"]) is None
 
 
 def test_the_fire_script_is_one_function_of_age():
     from scoreboard.display.holiday import FIRE_SECONDS, TREE_EGGS, TREE_SKELETON, fire_colour
 
-    assert dict((k, s) for k, _o, s in TREE_EGGS)["fire"] == FIRE_SECONDS
+    assert dict((k, s) for k, _w, s in TREE_EGGS)["fire"] == FIRE_SECONDS
     assert fire_colour(0.0) == (90, 0, 0) and fire_colour(1.0) == (255, 255, 200)
     assert fire_colour(-5) == fire_colour(0.0) and fire_colour(9) == fire_colour(1.0)
     assert len(TREE_SKELETON) > 60, "a trunk and a good many twigs"
@@ -1143,32 +1174,29 @@ def test_the_turkey_run_holds_the_fast_loop_but_only_on_its_own_screen(holiday_a
     assert app._turkey_egg() is None
 
 
-def test_only_the_squirrel_and_fire_hold_the_fast_loop(holiday_app, monkeypatch):
-    from scoreboard import app as app_module
+def test_only_the_squirrel_and_fire_hold_the_fast_loop(holiday_app):
     from scoreboard.app import ANIMATION_FRAME_INTERVAL, FRAME_INTERVAL
 
-    app, _src, now = holiday_app
-    now["t"] = datetime(2026, 12, 13, 18, 0, tzinfo=UTC)
+    app, src = _tree_app(holiday_app)
     scene = Scene("christmas_tree")
-    for egg, fast in ((("squirrel", 1.0), True), (("fire", 1.0), True), (("quote", 1.0), False)):
-        monkeypatch.setattr(app_module, "tree_egg", lambda _ts, egg=egg: egg)
+    for kind, fast in (("squirrel", True), ("fire", True), ("quote", False)):
+        app._tree_kind, app._tree_seconds = kind, 60.0
+        app._tree_started = src.monotonic()
         app.draw_scene(scene)
         expected = ANIMATION_FRAME_INTERVAL if fast else FRAME_INTERVAL
-        assert app.frame_interval() == expected, egg
-    monkeypatch.setattr(app_module, "tree_egg", lambda _ts: None)
+        assert app.frame_interval() == expected, kind
+    app._tree_started = None
+    app._tree_next_at = src.monotonic() + 3600
     app.draw_scene(scene)
     assert app.frame_interval() == FRAME_INTERVAL
 
 
-def test_demo_mode_never_plays_a_tree_egg(holiday_app, monkeypatch):
-    from scoreboard import app as app_module
-
-    app, _src, now = holiday_app
-    now["t"] = datetime(2026, 12, 13, 18, 0, tzinfo=UTC)
-    monkeypatch.setattr(app_module, "tree_egg", lambda _ts: ("fire", 1.0))
-    assert app._tree_egg() == ("fire", 1.0)
+def test_demo_mode_never_plays_a_tree_egg(holiday_app):
+    app, src = _tree_app(holiday_app)
     app._demo_drawing = True
+    src.now += 24 * 3600
     assert app._tree_egg() is None
+    assert app._tree_next_at is None and app._tree_started is None
 
 
 # The eggs are a surprise (owner's call), same family as the blowout (#326): kept out of the
