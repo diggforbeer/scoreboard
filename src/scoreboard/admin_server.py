@@ -1022,6 +1022,9 @@ def _teams_payload(settings: Settings) -> dict[str, object]:
                 for t in sorted(football_teams.TEAMS.values(), key=lambda t: (t.city, t.nickname))
             ],
         },
+        "college_slots": [
+            {"abbrev": a, "name": name} for a, name in football_teams.COLLEGE_SLOTS.items()
+        ],
         "max": TEAMS_MAX,
     }
 

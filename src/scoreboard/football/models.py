@@ -20,8 +20,9 @@ from datetime import UTC, datetime, tzinfo
 from enum import StrEnum
 from typing import Any
 
+from .bowls import bowl_name
 from .playtext import PlayText, parse_text
-from .teams import in_night_slot, team_by_id
+from .teams import COLLEGE_SLOTS, in_night_slot, team_by_id
 
 #: ``status.type.state`` values the feed uses; anything else is kept as sent.
 PRE, IN, POST = "pre", "in", "post"
@@ -391,8 +392,24 @@ class FbGame:
         return key in (self.away.abbrev, self.home.abbrev)
 
     def in_slot(self, slot: str) -> bool:
-        """Whether this is a Thursday, Sunday or Monday night game (``TNF``/``SNF``/``MNF``)."""
+        """Whether this game is in a slot: a Thursday, Sunday or Monday night game
+        (``TNF``/``SNF``/``MNF``), or for college a Playoff game (``CFP``), a Playoff or major bowl
+        (``NY6``) or any postseason game (``BOWLS``, #640)."""
+        key = str(slot).strip().upper()
+        if key in COLLEGE_SLOTS:
+            if self.season_type != 3:
+                return False
+            if key == "BOWLS":
+                return True
+            name = bowl_name(self.headline)
+            return name.cfp if key == "CFP" else name.major
         return in_night_slot(slot, self.start_utc)
+
+    @property
+    def bowl_tier(self) -> int:
+        """How big a postseason game is: 0 a Playoff game, 1 a major bowl, 2 any other."""
+        name = bowl_name(self.headline)
+        return 0 if name.cfp else 1 if name.major else 2
 
     def team(self, abbrev: str) -> FbTeam | None:
         key = abbrev.strip().upper()
