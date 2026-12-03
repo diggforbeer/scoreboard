@@ -15,12 +15,23 @@ from test_app import FakeClient
 SRC = Path(__file__).resolve().parents[1] / "src" / "scoreboard"
 
 
+@pytest.fixture
+def started_engines():
+    """Engines a test started, stopped afterwards: ``start()`` runs the football feed threads,
+    and one left alive fails every later test that counts ``football-feed`` threads."""
+    engines: list[Engine] = []
+    yield engines
+    for engine in engines:
+        engine.stop()
+
+
 def _engine() -> Engine:
     return Engine(Settings(), client=FakeClient([]))
 
 
-def test_engine_draws_a_frame_with_no_hardware() -> None:
+def test_engine_draws_a_frame_with_no_hardware(started_engines) -> None:
     engine = _engine()
+    started_engines.append(engine)
     engine.start()
     frame = engine.step()
     assert frame is not None
@@ -29,8 +40,9 @@ def test_engine_draws_a_frame_with_no_hardware() -> None:
     assert any(frame.pixels), "the panel should not be dark"
 
 
-def test_step_reports_a_frame_only_when_one_was_shown() -> None:
+def test_step_reports_a_frame_only_when_one_was_shown(started_engines) -> None:
     engine = _engine()
+    started_engines.append(engine)
     engine.start()
     assert engine.latest_frame() is not None
     assert engine.latest_frame() is None

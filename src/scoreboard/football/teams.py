@@ -183,6 +183,16 @@ NIGHT_SLOTS: dict[str, str] = {
     "SNF": "Sunday Night Football",
     "MNF": "Monday Night Football",
 }
+#: The postseason games a college list can follow the same way (#640): ``CFP`` is every Playoff
+#: game, ``NY6`` the Playoff plus the six major bowls, ``BOWLS`` any postseason game. Matched on the
+#: game's own headline (``football/bowls.py``), so no new feed data.
+COLLEGE_SLOTS: dict[str, str] = {
+    "CFP": "College Football Playoff",
+    "NY6": "New Year's Six bowls",
+    "BOWLS": "Every bowl game",
+}
+#: Each sport's slots, by the sport name the ranked list stores.
+SLOTS: dict[str, dict[str, str]] = {"football": NIGHT_SLOTS, "college": COLLEGE_SLOTS}
 _SLOT_DAY = {"TNF": 3, "SNF": 6, "MNF": 0}  # Python weekday: Monday 0 ... Sunday 6
 #: The league schedules its night games in Eastern time; "evening" is 7pm on.
 _SLOT_ZONE = "America/New_York"
@@ -191,6 +201,11 @@ _EVENING_HOUR = 19
 
 def is_slot(abbrev: str) -> bool:
     return str(abbrev).strip().upper() in NIGHT_SLOTS
+
+
+def is_slot_entry(sport: str, abbrev: str) -> bool:
+    """Whether ``abbrev`` is one of ``sport``'s slots (a game-following row, not a team)."""
+    return str(abbrev).strip().upper() in SLOTS.get(sport, {})
 
 
 def in_night_slot(slot: str, start_utc: datetime | None) -> bool:

@@ -1119,6 +1119,21 @@ the lead team's college touchdown sound, once, button mute applies): **only when
 question in #641). Unverified against a live title game: the feed is assumed to mark it `STATUS_FINAL`
 with the headline's `National Championship`.
 
+## College bowl slots (#640)
+
+`CFP`, `NY6` and `BOWLS` sit in the ranked list as `sport = "college"` rows and follow games, not teams, as
+`TNF`/`SNF`/`MNF` do (`football/teams.py` `COLLEGE_SLOTS`, `SLOTS`, `is_slot_entry`; `FbGame.in_slot` matches the
+headline through `bowls.bowl_name`: `CFP` = a Playoff game, `NY6` = a Playoff game or one of the six major bowls,
+`BOWLS` = any `season_type` 3 game). Everything else is the night slots' machinery: not a team (no horn, no
+idle screens, no colours; `teams_for`, `lead` and `colour_team` skip it), the moment's team is a ranked team in
+the game else the home side, and it outranks or fills in around teams by its place in the list. **Several live
+games of one slot take turns** (`Priority._take_turns`, owner's call 2026-12-03): only the best tier is
+shown (a game with a ranked-list team, then a Playoff game, then a major bowl, then the rest), each for
+`SLOT_TURN_SECONDS` (15), a pure function of the clock; upcoming slot games count down soonest first. Known
+limit: a play in a slot game that is not the one on screen is not shown (no followed-team banner for it).
+The admin "My teams" add-a-team dropdown has a "College bowl season" group (`college_slots` in the teams
+payload). Not seen on a real bowl day.
+
 ## Bowl schedule and bowl previews
 
 `football/bowls.py` is the pure rule set: `bowl_name(headline)` -> `BowlName(short, cfp, major)` (a table keyed

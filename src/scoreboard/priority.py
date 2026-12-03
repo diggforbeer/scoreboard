@@ -34,7 +34,7 @@ from enum import IntEnum
 from typing import Any, Protocol
 
 from .config import TEAM_SPORTS, TeamEntry
-from .football.teams import NIGHT_SLOTS
+from .football.teams import is_slot_entry
 
 
 class GameLike(Protocol):
@@ -304,7 +304,34 @@ class Priority:
     ) -> Moment | None:
         """The current favourite: the best moment, or ``None`` when nothing ranked is on."""
         moments = self.moments(games, now, windows, final_ages)
-        return moments[0] if moments else None
+        if not moments:
+            return None
+        return self._take_turns(moments, now)
+
+    def _take_turns(self, moments: list[Moment], now: datetime) -> Moment:
+        """When the best moment is one of a slot's several live games (a bowl afternoon has three
+        on at once, #640), the games take turns: the biggest tier only (a Playoff game over a
+        major bowl over the rest; a game with a team of the ranked list ahead of all of them),
+        each for ``SLOT_TURN_SECONDS``, a pure function of the clock. One game, or a team's own
+        moment, is the plain best one."""
+        best = moments[0]
+        entry = self.teams[best.rank - 1]
+        if best.kind is not Kind.LIVE or not _is_slot(entry):
+            return best
+        peers = [m for m in moments if m.rank == best.rank and m.kind is Kind.LIVE]
+        if len(peers) < 2:
+            return best
+        tiers = {id(m): self._game_tier(entry.sport, m.game) for m in peers}
+        top = min(tiers.values())
+        turn = sorted((m for m in peers if tiers[id(m)] == top), key=lambda m: m.game.id)
+        return turn[int(now.timestamp() // SLOT_TURN_SECONDS) % len(turn)]
+
+    def _game_tier(self, sport: str, game: Any) -> tuple[int, int]:
+        """Smaller is better: ``(0 if a ranked-list team plays else 1, the game's own tier)``."""
+        mine = any(
+            e.sport == sport and not _is_slot(e) and game.involves(e.team) for e in self.teams
+        )
+        return (0 if mine else 1, int(getattr(game, "bowl_tier", 2)))
 
     # -- nothing on --------------------------------------------------------------------------
 
@@ -316,13 +343,20 @@ class Priority:
         return next((s for s in TEAM_SPORTS if any(g.is_live for g in games.get(s, ()))), None)
 
 
+#: How long each live game of a slot holds the screen before the next one's turn (#640).
+SLOT_TURN_SECONDS = 15
+
+
 def _is_slot(entry: TeamEntry) -> bool:
     """A night-game slot (``TNF`` / ``SNF`` / ``MNF``) rather than a team."""
-    return entry.sport == "football" and entry.team in NIGHT_SLOTS
+    return is_slot_entry(entry.sport, entry.team)
 
 
-def _order(moment: Moment) -> tuple[int, timedelta, int]:
-    """Live and countdown go by rank; a held final by recency first, then rank."""
+def _order(moment: Moment) -> tuple[int, timedelta, int, float]:
+    """Live and countdown go by rank, then (for a slot's several countdowns) the sooner kick-off;
+    a held final by recency first, then rank."""
     if moment.kind is Kind.FINAL:
-        return (int(moment.kind), moment.age, moment.rank)
-    return (int(moment.kind), timedelta(0), moment.rank)
+        return (int(moment.kind), moment.age, moment.rank, 0.0)
+    start = getattr(moment.game, "start_utc", None)
+    sooner = start.timestamp() if start is not None and moment.kind is Kind.COUNTDOWN else 0.0
+    return (int(moment.kind), timedelta(0), moment.rank, sooner)

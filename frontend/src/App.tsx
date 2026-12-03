@@ -283,6 +283,7 @@ interface TeamsConfig {
 interface TeamsAvailable {
   hockey: string[]
   football: FootballTeamOption[]
+  college_slots: FootballTeamOption[]
 }
 
 // The owner's important dates (#524): birthdays, anniversaries and other days the "dates"
@@ -519,7 +520,11 @@ function saveFeedback(status: SaveStatus, error: string | null) {
 // each sport is its lead: it gets the horn and the idle screens, so it is marked.
 // The night-game entries of the football list: not clubs, but every Sunday / Monday night game.
 const NIGHT_SLOTS = ['TNF', 'SNF', 'MNF']
-const isSlot = (row: TeamRow) => row.sport === 'football' && NIGHT_SLOTS.includes(row.team)
+// The bowl-season entries of the college list: every Playoff game, the New Year's Six, any bowl.
+const COLLEGE_SLOTS = ['CFP', 'NY6', 'BOWLS']
+const isSlot = (row: TeamRow) =>
+  (row.sport === 'football' && NIGHT_SLOTS.includes(row.team)) ||
+  (row.sport === 'college' && COLLEGE_SLOTS.includes(row.team))
 
 function teamLabel(row: TeamRow, available: TeamsAvailable): string {
   if (row.sport === 'hockey') {
@@ -671,7 +676,9 @@ function TeamsCard({
     row.sport === 'hockey'
       ? (hockeyNames[row.team] ?? row.team)
       : row.sport === 'college'
-        ? collegeName(college, row.team)
+        ? COLLEGE_SLOTS.includes(row.team)
+          ? (available.college_slots.find((t) => t.abbrev === row.team)?.name ?? row.team)
+          : collegeName(college, row.team)
         : (available.football.find((t) => t.abbrev === row.team)?.name ?? row.team)
   const isLead = (row: TeamRow, index: number) =>
     !isSlot(row) && teams.findIndex((t) => t.sport === row.sport && !isSlot(t)) === index
@@ -700,7 +707,8 @@ function TeamsCard({
         playing gets the screen. The first team of each sport (marked with a horn) gets the goal or
         touchdown horn and the screens between games. Thursday, Sunday or Monday Night Football (in
         the football list) follows that night&apos;s games, whoever plays, when nothing ranked above
-        it is on.
+        it is on; so do the college Playoff, New Year&apos;s Six and Bowl games entries (several
+        at once take turns, the biggest first).
       </p>
       {teams.length === 0 && (
         <div className="alert alert-info py-2" id="teams-empty">
@@ -734,7 +742,7 @@ function TeamsCard({
                   className="badge text-bg-info teams-slot"
                   title="Every game in this time slot, whoever plays, when nothing ranked above it is on"
                 >
-                  night game
+                  {row.sport === 'college' ? 'bowl games' : 'night game'}
                 </span>
               )}{' '}
               {isLead(row, index) && (
@@ -799,6 +807,15 @@ function TeamsCard({
               .filter((t) => !taken('football', t.abbrev))
               .map((t) => (
                 <option key={t.abbrev} value={`football:${t.abbrev}`}>
+                  {t.name} ({t.abbrev})
+                </option>
+              ))}
+          </optgroup>
+          <optgroup label="College bowl season">
+            {available.college_slots
+              .filter((t) => !taken('college', t.abbrev))
+              .map((t) => (
+                <option key={t.abbrev} value={`college:${t.abbrev}`}>
                   {t.name} ({t.abbrev})
                 </option>
               ))}
@@ -1289,7 +1306,11 @@ function App() {
     (v) => save('teams', v),
     NOT_CONNECTED_ERROR,
   )
-  const [teamsAvailable, setTeamsAvailable] = useState<TeamsAvailable>({ hockey: [], football: [] })
+  const [teamsAvailable, setTeamsAvailable] = useState<TeamsAvailable>({
+    hockey: [],
+    football: [],
+    college_slots: [],
+  })
   const [teamsMax, setTeamsMax] = useState(12)
   const [collegeTeams, setCollegeTeams] = useState<CollegeTeams>({ ready: false, conferences: [] })
   // Whether football's section of the Idle rotation card shows: a football team is ranked

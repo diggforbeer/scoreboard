@@ -22,7 +22,7 @@ import tomlkit
 
 from .display.holiday import DEFAULT_THEMES, HOLIDAY_NAMES
 from .display.teams import TEAM_COLORS
-from .football.teams import NIGHT_SLOTS
+from .football.teams import COLLEGE_SLOTS, NIGHT_SLOTS, is_slot_entry
 from .football.teams import is_nfl_team as football_team_exists
 from .important_dates import ImportantDate, parse_dates
 from .stocks import (
@@ -953,7 +953,9 @@ def team_exists(sport: str, team: str) -> bool:
     if sport == "hockey":
         return team in TEAM_COLORS
     if sport == "college":
-        return bool(COLLEGE_ABBREV.fullmatch(team)) and team not in NIGHT_SLOTS
+        return team in COLLEGE_SLOTS or (
+            bool(COLLEGE_ABBREV.fullmatch(team)) and team not in NIGHT_SLOTS
+        )
     return (
         football_team_exists(team) or team in NIGHT_SLOTS
     )  # TNF / SNF / MNF follow a night's games
@@ -1075,7 +1077,9 @@ class Settings:
 
     def teams_for(self, sport: str) -> list[str]:
         """The ranked teams of one sport, best first."""
-        return [e.team for e in self.teams if e.sport == sport and e.team not in NIGHT_SLOTS]
+        return [
+            e.team for e in self.teams if e.sport == sport and not is_slot_entry(e.sport, e.team)
+        ]
 
     def rank_of(self, sport: str, team: str) -> int | None:
         """A team's rank in the whole list (1 is the top), or ``None`` if it is not ranked."""

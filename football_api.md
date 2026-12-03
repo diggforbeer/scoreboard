@@ -599,3 +599,14 @@ between agent turns), so only the end of the first half was recorded live; the f
   the same feed ranked Oregon 13 that night, so 99 does mean unranked.
 * **Capture lesson:** `summary` is only fetched every 30 s, so most observation rows have no
   summary fields (by design, not a failure).
+
+## College: the national championship game in past seasons (#641, checked 2026-12-03)
+
+The scoreboard with `dates=YYYYMMDD` for the title game's day, `groups=80`, returned for 2024-01-08,
+2025-01-20 and 2026-01-19: one event, `season.type` 3 (`post-season`), `status.type.name`
+`STATUS_FINAL` / detail `Final`, a `winner` flag on each competitor (`true`/`false`, as for any
+final) and the headline in `competitions[0].notes[].headline`: `CFP National Championship Pres. by
+AT&T` (2024) and `College Football Playoff National Championship Presented by AT&T` (2025, 2026).
+Both contain `national championship`, which is what `football/bowls.py` keys on (rounds: `semifinal`,
+`quarterfinal`, `first round`). No champion or trophy field was found; the winner is the `winner`
+flag (else the higher score).

@@ -2555,6 +2555,10 @@ def test_sends_the_ranked_teams_with_what_the_page_may_offer(app_dir, config_pat
     assert football["TEN"] == "Tennessee Titans" and len(football) == 35
     assert football["SNF"] == "Sunday Night Football" and football["MNF"] == "Monday Night Football"
     assert football["TNF"] == "Thursday Night Football"
+    # The page reads `available.college_slots`; at the top level it was undefined and the
+    # whole React page crashed on load (every e2e test failed).
+    assert [t["abbrev"] for t in message["available"]["college_slots"]] == ["CFP", "NY6", "BOWLS"]
+    assert "college_slots" not in message
     assert message["max"] == 12
 
 
