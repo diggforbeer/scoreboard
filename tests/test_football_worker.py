@@ -307,10 +307,12 @@ def test_stop_returns_promptly_even_with_a_fetch_in_flight(monkeypatch):
     w = FeedWorker(lambda: client, lambda s: 0.01)
     w.start()
     assert client.entered.wait(2)
+    thread = w._thread
     started = time.monotonic()
     w.stop()
     assert time.monotonic() - started < 2.0
     client.release.set()
+    thread.join(3)  # let the orphaned thread finish, or it is counted by the next test
 
 
 def test_a_result_that_lands_after_stop_is_never_published():
