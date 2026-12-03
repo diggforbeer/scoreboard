@@ -1012,7 +1012,7 @@ so it is seen at that frequency even though the screen is only up part of the ti
 (shaking the lettering, blanking 4x5 patches of it, shedding feathers) and wanders back from the
 right; each patch heals at its own time. The lettering is *overdrawn* (black patches), not recorded,
 because the real binding's `DrawText` never reaches Python `SetPixel`. Skipped on a single 64px
-panel. Same fences and no-snapshots rule as the tree eggs, which still use the fixed wall-clock roll.
+panel. Same fences and no-snapshots rule as the tree eggs, which now share this pacing (stretched, with a random pick).
 
 On **Thanksgiving Day itself** (#626) the `thanksgiving` screen draws a steaming roast on a platter
 (`display/holiday.py` `draw_thanksgiving_roast`, two steam frames at 2 fps and one stray feather drifting down beside the steam, in the turkey's own slot)
