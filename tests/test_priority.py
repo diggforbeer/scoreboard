@@ -151,7 +151,16 @@ def test_a_countdown_only_counts_inside_its_sports_window():
     assert pick(LIST, hockey=[soon(1, "NSH", "CHI", 119)]) == ("hockey", "NSH", Kind.COUNTDOWN), (
         "hockey's window is two hours"
     )
-    assert pick(LIST, hockey=[soon(1, "NSH", "CHI", -1)]) is None, "already past the start"
+    assert pick(LIST, hockey=[soon(1, "NSH", "CHI", -1)]) == ("hockey", "NSH", Kind.COUNTDOWN), (
+        "past the listed start but not live yet (the puck has not dropped)"
+    )
+    assert pick(LIST, hockey=[soon(1, "NSH", "CHI", -31)]) is None, "delayed far past the start"
+
+
+def test_a_top_team_past_its_start_still_beats_a_lower_teams_countdown():
+    # NSH's 7:00 game is still `pre` at 7:08 while the TNF countdown (rank 4) is running.
+    got = pick(LIST, hockey=[soon(1, "NSH", "CHI", -8)], football=[soon(2, "NYG", "DAL", 7)])
+    assert got == ("hockey", "NSH", Kind.COUNTDOWN)
 
 
 def test_a_countdown_beats_a_held_final():
@@ -527,3 +536,84 @@ def test_a_ranked_thursday_slot_shows_that_nights_game():
     moment = board(("football", "TNF")).owner({"football": [game]}, game.start_utc, WINDOWS)
     assert moment is not None and moment.kind is Kind.LIVE
     assert board(("football", "SNF")).owner({"football": [game]}, game.start_utc, WINDOWS) is None
+
+
+# -- the peek: a lead team's countdown while a lower-ranked game is live (#645) ------------------
+
+PEEK_LIST = board(("hockey", "NSH"), ("football", "TEN"), ("hockey", "CAR"), ("hockey", "TOR"))
+
+
+def peek_at(rows, at_seconds, **games):
+    """``(owner team, peeking team or None)`` ``at_seconds`` into a 3-minute cycle (NOW is on a
+    cycle boundary)."""
+    owner, peek = rows.board(games, NOW + timedelta(seconds=at_seconds), WINDOWS)
+    return owner and owner.team, peek and peek.team
+
+
+def test_the_lead_teams_countdown_peeks_in_while_a_lower_ranked_game_is_live():
+    nsh, car = soon(1, "NSH", "CHI", 50), live(2, "CAR", "NYR")
+    # the owner never changes: CAR keeps the board, NSH only borrows the screen
+    assert peek_at(PEEK_LIST, 0, hockey=[nsh, car]) == ("CAR", "NSH")
+    assert peek_at(PEEK_LIST, 14, hockey=[nsh, car]) == ("CAR", "NSH")
+
+
+def test_the_peek_is_a_short_slot_once_in_a_while():
+    nsh, car = soon(1, "NSH", "CHI", 50), live(2, "CAR", "NYR")
+    for at in (15, 16, 90, 179):
+        assert peek_at(PEEK_LIST, at, hockey=[nsh, car]) == ("CAR", None), at
+    assert peek_at(PEEK_LIST, 180, hockey=[nsh, car]) == ("CAR", "NSH"), "the next cycle"
+
+
+def test_another_sports_lead_team_peeks_too():
+    car = live(2, "CAR", "NYR")
+    ten = soon(3, "TEN", "JAX", 30)
+    assert peek_at(PEEK_LIST, 0, hockey=[car], football=[ten]) == ("CAR", "TEN")
+    rows = board(("football", "TEN"), ("hockey", "NSH"), ("football", "NYG"))
+    assert peek_at(
+        rows, 0, hockey=[soon(1, "NSH", "CHI", 50)], football=[live(2, "NYG", "DAL")]
+    ) == (
+        "NYG",
+        "NSH",
+    )
+
+
+def test_several_lead_teams_take_turns_in_their_own_slots():
+    rows = board(("hockey", "NSH"), ("football", "TEN"), ("hockey", "CAR"))
+    games = {
+        "hockey": [soon(1, "NSH", "CHI", 50), live(2, "CAR", "NYR")],
+        "football": [soon(3, "TEN", "JAX", 30)],
+    }
+    seen = [rows.board(games, NOW + timedelta(seconds=at), WINDOWS)[1] for at in (0, 15, 30)]
+    assert [m and m.team for m in seen] == ["NSH", "TEN", None]
+
+
+def test_only_the_lead_team_peeks():
+    # TOR (rank 4) is not hockey's lead: its countdown never interrupts a live game
+    tor, car = soon(1, "TOR", "MTL", 50), live(2, "CAR", "NYR")
+    assert peek_at(PEEK_LIST, 0, hockey=[tor, car])[1] is None
+
+
+def test_a_countdown_below_the_live_game_does_not_peek():
+    nsh_live, tor = live(1, "NSH", "CHI"), soon(2, "TOR", "MTL", 50)
+    assert peek_at(PEEK_LIST, 0, hockey=[nsh_live, tor])[1] is None
+
+
+def test_a_final_never_peeks():
+    car = live(2, "CAR", "NYR")
+    ages = {("hockey", 1): timedelta(minutes=1)}
+    owner, peek = PEEK_LIST.board({"hockey": [final(1, "NSH", "CHI"), car]}, NOW, WINDOWS, ages)
+    assert owner.team == "CAR" and peek is None
+
+
+def test_a_slot_is_not_a_lead_team_and_never_peeks():
+    rows = board(("hockey", "CAR"), ("football", "SNF"))
+    games = {"football": [soon(1, "NYG", "DAL", 20)], "hockey": [live(2, "CAR", "NYR")]}
+    owner, peek = rows.board(games, NOW, WINDOWS)
+    assert owner.team == "CAR" and peek is None
+
+
+def test_owner_is_the_same_with_or_without_the_peek():
+    nsh, car = soon(1, "NSH", "CHI", 50), live(2, "CAR", "NYR")
+    games = {"hockey": [nsh, car]}
+    for at in (0, 20):
+        assert PEEK_LIST.owner(games, NOW + timedelta(seconds=at), WINDOWS).team == "CAR"

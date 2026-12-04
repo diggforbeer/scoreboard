@@ -804,3 +804,53 @@ def test_a_goal_scored_while_the_board_was_on_football_does_not_celebrate_on_ret
     rig.app._switch_sport("football")
     rig.app._switch_sport("hockey")
     assert rig.app._known_scores == {}, "re-baselined, so nothing fires"
+
+
+# -- the peek (#645): the lead team's countdown while a lower-ranked game is live ----------------
+
+
+def test_the_lead_teams_countdown_peeks_in_while_a_lower_ranked_game_is_live(backend):
+    rig = Rig(backend, [("hockey", NSH), ("hockey", "CAR")])
+    nsh_soon = game(1, "CHI", NSH, START + timedelta(minutes=50))
+    car_live = game(2, "NYR", "CAR", START, "LIVE")
+    rig.hockey.today = [nsh_soon, car_live]
+    rig.poll()  # the clock sits on a three-minute boundary: the slot is open
+    scene = rig.app.select_scene()
+    assert scene.kind == "countdown" and scene.game.id == 1, "NSH's countdown, alone"
+
+    rig.poll(20)  # past the 15 s slot
+    scene = rig.app.select_scene()
+    assert scene.kind == "game" and scene.game.id == 2, "back to the live CAR game"
+
+    rig.poll(160)  # the next cycle
+    scene = rig.app.select_scene()
+    assert scene.kind == "countdown" and scene.game.id == 1
+
+
+def test_a_hockey_countdown_peeks_over_a_live_football_game_without_switching_sport(backend):
+    rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
+    rig.hockey.today = [game(1, "CHI", NSH, START + timedelta(minutes=50))]
+    rig.football.games = [ten_live()]
+    rig.poll(SPORT_MIN_DWELL_SECONDS + 1)
+    assert rig.sport == "football"
+    rig.poll(180 - SPORT_MIN_DWELL_SECONDS - 1)  # onto the cycle boundary
+    scene = rig.app.select_scene()
+    assert scene.kind == "countdown" and scene.game.id == 1
+    rig.app.draw()  # a hockey countdown drawn while football is the running sport
+    assert rig.sport == "football", "no sport switch: nothing is reset or re-baselined"
+    rig.poll(20)
+    assert rig.app.select_scene().kind.startswith("fb_")
+    assert rig.sport == "football"
+
+
+def test_a_football_countdown_peeks_over_a_live_hockey_game(backend):
+    rig = Rig(backend, [("football", TEN), ("hockey", NSH)])
+    rig.hockey.today = [nsh_live()]
+    rig.football.games = [ten_soon()]  # TEN is the lead and 30 minutes from kickoff
+    rig.poll(SPORT_MIN_DWELL_SECONDS + 1)
+    rig.poll(180 - SPORT_MIN_DWELL_SECONDS - 1)
+    scene = rig.app.select_scene()
+    assert scene.kind == "fb_countdown" and scene.fb_game.involves(TEN)
+    rig.app.draw()  # and a football one drawn while hockey is
+    rig.poll(20)
+    assert not rig.app.select_scene().kind.startswith("fb_")

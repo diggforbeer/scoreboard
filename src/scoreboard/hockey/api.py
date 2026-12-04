@@ -18,6 +18,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from ..neterror import short_reason
 from .models import (
     ClubStats,
     Game,
@@ -263,7 +264,9 @@ class HockeyClient:
             response.raise_for_status()
             payload = response.json()
         except requests.RequestException as exc:
-            raise HockeyApiError(f"GET {url} failed: {exc}") from exc
+            # The full text goes to the log; the status card gets one readable line (#317).
+            log.warning("GET %s failed: %s", url, exc)
+            raise HockeyApiError(short_reason(exc, url)) from exc
         except ValueError as exc:
             raise HockeyApiError(f"GET {url} returned invalid JSON: {exc}") from exc
         if not isinstance(payload, dict):

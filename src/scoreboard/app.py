@@ -133,6 +133,8 @@ STREAKER_WAIT_SECONDS = 5 * 60
 #: turns during its intermission or held final (#260): long enough to read
 #: the score, short enough that the games actually being played get the time.
 FAVOURITE_QUICK_TURN = 0.5
+#: How many score-poll problems the status card remembers once they have recovered (#317).
+PROBLEM_HISTORY = 5
 #: The intermission stats screen (``intermission``): how long each page of the table stays up, and
 #: how often the stats are fetched again while the favourite's game sits in an intermission.
 INTERMISSION_PAGE_SECONDS = 6.0
@@ -268,6 +270,15 @@ def demo_step_seconds(step: DemoStep, panel_width: int) -> float:
     if step.streaker:
         return max(DEMO_SCENE_SECONDS, lap_seconds(step.streaker, panel_width) + 0.5)
     return DEMO_SCENE_SECONDS
+
+
+@dataclasses.dataclass
+class _Problem:
+    """One run of failed score polls, for the status card's history (#317)."""
+
+    at: datetime
+    message: str
+    recovered_at: datetime | None = None
 
 
 class ScoreboardApp:
@@ -425,6 +436,9 @@ class ScoreboardApp:
         #: When a later score poll succeeded after a score-poll error, so the
         #: admin page doesn't show a long-past blip as if it were current.
         self.last_error_recovered_at: datetime | None = None
+        #: The last few score-poll problems, newest first, kept past recovery and past a sport
+        #: switch so a pattern of overnight blips stays visible (#317).
+        self._problems: list[_Problem] = []
         self._last_error_from_scores = False
         #: Only a server built here may be rebuilt to yield port 80.
         self._admin_owned = admin_server is None
@@ -618,6 +632,8 @@ class ScoreboardApp:
         self._hockey_lite_at: float | None = None
         #: The priority layer's current owner (the favourite of the moment), set each loop.
         self._owner: Moment | None = None
+        #: A lead team's countdown borrowing the screen while a lower-ranked game is live (#645).
+        self._peek_moment: Moment | None = None
         #: When the idle rotation began (monotonic): the sports alternate, and this puts the sport
         #: that has the turn at the top of its rotation.
         self._idle_origin = 0.0
@@ -1245,7 +1261,7 @@ class ScoreboardApp:
                     {(sport, gid): timedelta(seconds=s) for gid, s in mode.final_ages().items()}
                 )
         priority = self._priority()
-        owner = priority.owner(
+        owner, self._peek_moment = priority.board(
             {"hockey": hockey_games, "football": football_games, "college": college_games},
             now,
             self._priority_windows(),
@@ -1490,6 +1506,8 @@ class ScoreboardApp:
         self.last_success_at = self.clock()
         if self._last_error_from_scores and self.last_error_recovered_at is None:
             self.last_error_recovered_at = self.last_success_at
+            if self._problems and self._problems[0].recovered_at is None:
+                self._problems[0].recovered_at = self.last_success_at
         self._submit("games", lambda: self._apply_games(games))
 
     def _delay_seconds(self) -> float:
@@ -1591,6 +1609,13 @@ class ScoreboardApp:
         self.last_error_at = self.clock()
         self.last_error_recovered_at = None
         self._last_error_from_scores = from_scores
+        if from_scores:
+            last = self._problems[0] if self._problems else None
+            if last is not None and last.recovered_at is None:
+                last.message = message  # still the same outage: keep its first time
+            else:
+                self._problems.insert(0, _Problem(self.last_error_at, message))
+                del self._problems[PROBLEM_HISTORY:]
 
     # -- config reload (#51) ----------------------------------------------
 
@@ -3028,11 +3053,29 @@ class ScoreboardApp:
             champion = self._college.champion_scene()
             if champion is not None:
                 return champion
+        peek = self._peek_scene(allow_fetch=allow_fetch)
+        if peek is not None:
+            return peek
         mode = self._fb() if self._sport in FOOTBALL_SPORTS else None
         if mode is not None:
             return mode.scene()
         scene = self._select_base_scene(allow_fetch=allow_fetch)
         return self._apply_goal_override(scene)
+
+    def _peek_scene(self, *, allow_fetch: bool = True) -> Scene | None:
+        """The countdown of a sport's lead team, for its few seconds over a lower-ranked live game
+        (#645; ``Priority.board`` picks the slot). Drawn over whichever sport is on screen: nothing
+        about the running sport changes. Football's idle screens are 128px only, so it never peeks
+        on a narrower panel."""
+        moment = self._peek_moment
+        if moment is None:
+            return None
+        if moment.sport == "hockey":
+            return self._countdown_or_preview(moment.game, allow_fetch=allow_fetch)
+        mode = self._fb(moment.sport)
+        if mode is None or self.renderer.width < 128:
+            return None
+        return Scene("fb_countdown", fb_game=moment.game)
 
     def _wifi_join_scene(self) -> Scene | None:
         try:
@@ -3927,8 +3970,11 @@ class ScoreboardApp:
             "Hockey favourite team": cfg.favourite_team or "(none)",
             "Hockey also following": ", ".join(cfg.also_follow) or "(none)",
             "Hockey last successful poll": self._format_time(self.last_success_at),
-            "Hockey last error": self.last_error or "(none)",
+            # A recovered blip is history, not a current problem (#317): the card shows an error
+            # only while the last poll is still failing.
+            "Hockey last error": self._current_error() or "(none)",
             "Hockey last error at": self._error_time_label() or "(none)",
+            "Hockey recent problems": self._problems_label() or "(none)",
             **self._fetch_status(),
         }
 
@@ -3992,14 +4038,29 @@ class ScoreboardApp:
             "Football last error at": self._format_time(failed_at) if failed_at else "(none)",
         }
 
-    def _error_time_label(self) -> str:
-        if self.last_error_at is None:
-            return ""
-        label = self._format_time(self.last_error_at)
+    def _current_error(self) -> str:
+        """The last fetch failure, unless a good score poll has since recovered it."""
         if self.last_error_recovered_at is not None:
-            recovered = self.last_error_recovered_at.astimezone(self.tz).strftime("%H:%M:%S")
-            label += f" (recovered {recovered})"
-        return label
+            return ""
+        return self.last_error or ""
+
+    def _error_time_label(self) -> str:
+        if self.last_error_at is None or self.last_error_recovered_at is not None:
+            return ""
+        return self._format_time(self.last_error_at)
+
+    def _problems_label(self) -> str:
+        """The recent score-poll problems, newest first, one per line: ``03:16:28 DNS lookup failed
+        for api-web.nhle.com, recovered 03:17:12 (44 s)``."""
+        lines = []
+        for problem in self._problems:
+            at = problem.at.astimezone(self.tz)
+            line = f"{at:%m-%d %H:%M:%S} {problem.message.removeprefix('score refresh: ')}"
+            if problem.recovered_at is not None:
+                gap = int((problem.recovered_at - problem.at).total_seconds())
+                line += f", recovered {problem.recovered_at.astimezone(self.tz):%H:%M:%S} ({gap} s)"
+            lines.append(line)
+        return "\n".join(lines)
 
     @staticmethod
     def _scene_game_label(scene: Scene) -> str:
@@ -4111,7 +4172,10 @@ class ScoreboardApp:
         if self._demo_college:
             self._draw_demo_college(scene)
             return
-        mode = self._fb() if self._sport == "college" else None
+        sport = self._sport
+        if scene.kind == "fb_countdown" and self._peek_moment is not None:
+            sport = self._peek_moment.sport  # a peek from the other sport (#645)
+        mode = self._fb(sport) if sport == "college" else None
         if mode is None and scene.kind in ("fb_upset", "fb_champion"):
             mode = self._college  # an upset alert over hockey or the NFL: still the FBS's teams
         if mode is None:

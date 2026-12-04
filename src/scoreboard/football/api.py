@@ -20,6 +20,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from ..neterror import short_reason
 from .college_rankings import Polls, polls_from_payload
 from .college_standings import CollegeStandings, college_standings_from_payload
 from .college_teams import (
@@ -373,7 +374,8 @@ class FootballClient:
             response.raise_for_status()
             payload = response.json()
         except requests.RequestException as exc:
-            return self._fail(f"GET {url} failed: {exc}")
+            # the status card gets the short cause, the journal the full text (#317)
+            return self._fail(short_reason(exc, url), detail=f"GET {url} failed: {exc}")
         except ValueError as exc:
             return self._fail(f"GET {url} returned invalid JSON: {exc}")
         if not isinstance(payload, dict):
@@ -383,13 +385,13 @@ class FootballClient:
         self.last_error = ""
         return payload
 
-    def _fail(self, message: str) -> None:
+    def _fail(self, message: str, *, detail: str | None = None) -> None:
         # Warn on the first failure of a run, then stay quiet until it recovers,
         # so a long outage is one line in the journal, not one per poll.
         if not self.last_error:
-            log.warning("ESPN scoreboard unavailable: %s", message)
+            log.warning("ESPN scoreboard unavailable: %s", detail or message)
         else:
-            log.debug("ESPN scoreboard still unavailable: %s", message)
+            log.debug("ESPN scoreboard still unavailable: %s", detail or message)
         self.last_error = message
         return None
 

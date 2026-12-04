@@ -302,6 +302,16 @@ dropped on the next save; there is no migration). The admin page's "My teams" ca
   is not a team: no horn, no idle screens, no colours (`lead`, `teams_for` and `colour_team` skip
   it). The moment's team is a ranked team in the game, else the home side, so the screens have a
   side to favour. A slot alone still starts the football feed.
+- **The peek (#645)**: while a lower-ranked game is live, a sport's **lead team's countdown** borrows the
+  screen for 15 s every 3 minutes (`PEEK_SLOT_SECONDS` / `PEEK_PERIOD_SECONDS`, a pure function of the
+  clock; owner's call, 2026-12-04), so you know your main team is up soon. Only each sport's lead team
+  (hockey, football and college), only when it outranks the live game, never a night-game or bowl slot,
+  never a final; several take turns, one slot each. `Priority.board` returns `(owner, peek)`: the **owner
+  is unchanged**, and `ScoreboardApp._peek_scene` (in `select_scene`, below the upset and champion
+  takeovers) draws the countdown over whichever sport is running. So there is **no sport switch**: nothing
+  is reset, re-baselined or cached again, and a goal in the live game still sounds (its goal screen can
+  be missed if it lands inside the 15 s). Hockey's is `_countdown_or_preview` (no streak tag: the
+  favourite is the live team), football's and college's `fb_countdown` (128px panels only).
 - **The screens read the favourite through `priority.TeamView`**: `ScoreboardApp._hockey_cfg()` and
   `_football_cfg()` wrap `[scoreboard]` / `[football]` and supply `favourite_team`, `followed_teams`
   and `horn_team`. Prose below that says "the favourite" or "followed teams" means those.
@@ -1303,6 +1313,16 @@ Not verified on hardware (#4): how the pixel icons read on a real P2.5 panel.
     abandoned: the worker stays stuck and the staleness guard is the backstop.
     Not verified on hardware (#4): block `api-web.nhle.com` mid-game and check
     that the clock and animations keep running.
+- **Failed requests read as one line (#317).** `neterror.short_reason(exc, url)` turns a `requests`
+  failure into `DNS lookup failed for api-web.nhle.com` / `connecting to ... timed out` / `... was
+  refused` / `... answered HTTP 503`, for both clients; the full exception text goes to the journal
+  (`log.warning`, football's once per outage), never to the status card. Watch the exception order:
+  urllib3's `NewConnectionError` is a `ConnectTimeoutError` subclass, so a refusal must be tested before
+  a timeout. **A recovered score error is history, not a current problem**: `Hockey last error` and
+  `... at` read `(none)` once a good score poll follows, and `Hockey recent problems` keeps the last
+  `PROBLEM_HISTORY` (5) outages, one line each with first time and duration (a continuing outage is one
+  line, kept across a sport switch); the status card renders the value with `pre-line`. A hung DNS
+  lookup no longer freezes the panel (the fetch worker, #267, owns it); `tests/test_fetcher.py` covers it.
 - **One `gamecenter/{id}/landing` request per game per poll (#263).**
   `situation()`, `goal_scoring()` and `three_stars()` all read that URL,
   and the run loop calls them back to back; `HockeyClient._landing` reuses a
