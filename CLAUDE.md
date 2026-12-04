@@ -1313,6 +1313,16 @@ Not verified on hardware (#4): how the pixel icons read on a real P2.5 panel.
     abandoned: the worker stays stuck and the staleness guard is the backstop.
     Not verified on hardware (#4): block `api-web.nhle.com` mid-game and check
     that the clock and animations keep running.
+- **Failed requests read as one line (#317).** `neterror.short_reason(exc, url)` turns a `requests`
+  failure into `DNS lookup failed for api-web.nhle.com` / `connecting to ... timed out` / `... was
+  refused` / `... answered HTTP 503`, for both clients; the full exception text goes to the journal
+  (`log.warning`, football's once per outage), never to the status card. Watch the exception order:
+  urllib3's `NewConnectionError` is a `ConnectTimeoutError` subclass, so a refusal must be tested before
+  a timeout. **A recovered score error is history, not a current problem**: `Hockey last error` and
+  `... at` read `(none)` once a good score poll follows, and `Hockey recent problems` keeps the last
+  `PROBLEM_HISTORY` (5) outages, one line each with first time and duration (a continuing outage is one
+  line, kept across a sport switch); the status card renders the value with `pre-line`. A hung DNS
+  lookup no longer freezes the panel (the fetch worker, #267, owns it); `tests/test_fetcher.py` covers it.
 - **One `gamecenter/{id}/landing` request per game per poll (#263).**
   `situation()`, `goal_scoring()` and `three_stars()` all read that URL,
   and the run loop calls them back to back; `HockeyClient._landing` reuses a

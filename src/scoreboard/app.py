@@ -133,6 +133,8 @@ STREAKER_WAIT_SECONDS = 5 * 60
 #: turns during its intermission or held final (#260): long enough to read
 #: the score, short enough that the games actually being played get the time.
 FAVOURITE_QUICK_TURN = 0.5
+#: How many score-poll problems the status card remembers once they have recovered (#317).
+PROBLEM_HISTORY = 5
 #: The intermission stats screen (``intermission``): how long each page of the table stays up, and
 #: how often the stats are fetched again while the favourite's game sits in an intermission.
 INTERMISSION_PAGE_SECONDS = 6.0
@@ -268,6 +270,15 @@ def demo_step_seconds(step: DemoStep, panel_width: int) -> float:
     if step.streaker:
         return max(DEMO_SCENE_SECONDS, lap_seconds(step.streaker, panel_width) + 0.5)
     return DEMO_SCENE_SECONDS
+
+
+@dataclasses.dataclass
+class _Problem:
+    """One run of failed score polls, for the status card's history (#317)."""
+
+    at: datetime
+    message: str
+    recovered_at: datetime | None = None
 
 
 class ScoreboardApp:
@@ -425,6 +436,9 @@ class ScoreboardApp:
         #: When a later score poll succeeded after a score-poll error, so the
         #: admin page doesn't show a long-past blip as if it were current.
         self.last_error_recovered_at: datetime | None = None
+        #: The last few score-poll problems, newest first, kept past recovery and past a sport
+        #: switch so a pattern of overnight blips stays visible (#317).
+        self._problems: list[_Problem] = []
         self._last_error_from_scores = False
         #: Only a server built here may be rebuilt to yield port 80.
         self._admin_owned = admin_server is None
@@ -1492,6 +1506,8 @@ class ScoreboardApp:
         self.last_success_at = self.clock()
         if self._last_error_from_scores and self.last_error_recovered_at is None:
             self.last_error_recovered_at = self.last_success_at
+            if self._problems and self._problems[0].recovered_at is None:
+                self._problems[0].recovered_at = self.last_success_at
         self._submit("games", lambda: self._apply_games(games))
 
     def _delay_seconds(self) -> float:
@@ -1593,6 +1609,13 @@ class ScoreboardApp:
         self.last_error_at = self.clock()
         self.last_error_recovered_at = None
         self._last_error_from_scores = from_scores
+        if from_scores:
+            last = self._problems[0] if self._problems else None
+            if last is not None and last.recovered_at is None:
+                last.message = message  # still the same outage: keep its first time
+            else:
+                self._problems.insert(0, _Problem(self.last_error_at, message))
+                del self._problems[PROBLEM_HISTORY:]
 
     # -- config reload (#51) ----------------------------------------------
 
@@ -3947,8 +3970,11 @@ class ScoreboardApp:
             "Hockey favourite team": cfg.favourite_team or "(none)",
             "Hockey also following": ", ".join(cfg.also_follow) or "(none)",
             "Hockey last successful poll": self._format_time(self.last_success_at),
-            "Hockey last error": self.last_error or "(none)",
+            # A recovered blip is history, not a current problem (#317): the card shows an error
+            # only while the last poll is still failing.
+            "Hockey last error": self._current_error() or "(none)",
             "Hockey last error at": self._error_time_label() or "(none)",
+            "Hockey recent problems": self._problems_label() or "(none)",
             **self._fetch_status(),
         }
 
@@ -4012,14 +4038,29 @@ class ScoreboardApp:
             "Football last error at": self._format_time(failed_at) if failed_at else "(none)",
         }
 
-    def _error_time_label(self) -> str:
-        if self.last_error_at is None:
-            return ""
-        label = self._format_time(self.last_error_at)
+    def _current_error(self) -> str:
+        """The last fetch failure, unless a good score poll has since recovered it."""
         if self.last_error_recovered_at is not None:
-            recovered = self.last_error_recovered_at.astimezone(self.tz).strftime("%H:%M:%S")
-            label += f" (recovered {recovered})"
-        return label
+            return ""
+        return self.last_error or ""
+
+    def _error_time_label(self) -> str:
+        if self.last_error_at is None or self.last_error_recovered_at is not None:
+            return ""
+        return self._format_time(self.last_error_at)
+
+    def _problems_label(self) -> str:
+        """The recent score-poll problems, newest first, one per line: ``03:16:28 DNS lookup failed
+        for api-web.nhle.com, recovered 03:17:12 (44 s)``."""
+        lines = []
+        for problem in self._problems:
+            at = problem.at.astimezone(self.tz)
+            line = f"{at:%m-%d %H:%M:%S} {problem.message.removeprefix('score refresh: ')}"
+            if problem.recovered_at is not None:
+                gap = int((problem.recovered_at - problem.at).total_seconds())
+                line += f", recovered {problem.recovered_at.astimezone(self.tz):%H:%M:%S} ({gap} s)"
+            lines.append(line)
+        return "\n".join(lines)
 
     @staticmethod
     def _scene_game_label(scene: Scene) -> str:

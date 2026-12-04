@@ -236,8 +236,8 @@ def test_a_network_failure_is_no_data_and_logs_once_per_outage(caplog):
     with caplog.at_level(logging.DEBUG):
         assert c.scores() is None and c.scores() is None and c.scores() is None
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warnings) == 1 and "boom" in warnings[0].message
-    assert "boom" in c.last_error
+    assert len(warnings) == 1 and "boom" in warnings[0].message, "the journal gets the full text"
+    assert c.last_error == "could not connect to site.api.espn.com", "the status card the short one"
 
 
 def test_recovery_is_logged_and_clears_the_error(caplog):
@@ -339,7 +339,7 @@ def test_dump_reports_an_unreachable_feed_and_exits_nonzero(monkeypatch, capsys)
         api, "_build_session", lambda: FakeSession(requests.ConnectionError("no route"))
     )
     assert cli.main(["--dump", "--sport", "football"]) == 1
-    assert "no route" in capsys.readouterr().err
+    assert "could not connect to site.api.espn.com" in capsys.readouterr().err
 
 
 def test_dump_follows_the_top_ranked_teams_sport_when_not_told(monkeypatch, capsys, tmp_path):

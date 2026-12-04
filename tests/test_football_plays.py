@@ -578,7 +578,7 @@ def test_unusable_plays_are_skipped_and_the_rest_survive(caplog):
 
 def test_a_failure_is_no_data_not_an_exception():
     c = client(requests.ConnectionError("down"))
-    assert c.plays(1) is None and "down" in c.last_error
+    assert c.plays(1) is None and "could not connect" in c.last_error
     assert client(FakeResponse(status=500)).plays(1) is None
     assert client(FakeResponse(body=["x"])).plays(1) is None
 
@@ -618,4 +618,4 @@ def test_dump_plays_with_no_plays_and_with_a_dead_feed(monkeypatch, capsys):
         api, "_build_session", lambda: FakeSession(requests.ConnectionError("no route"))
     )
     assert cli.main(["--dump-plays", "1"]) == 1
-    assert "no route" in capsys.readouterr().err
+    assert "could not connect to site.api.espn.com" in capsys.readouterr().err

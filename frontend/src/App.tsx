@@ -2093,7 +2093,10 @@ function App() {
                 {Object.entries(snapshot).map(([key, value]) => (
                   <div className="col" key={key}>
                     <div className="text-body-secondary small text-capitalize">{key}</div>
-                    <div>{value || '(none)'}</div>
+                    {/* pre-line: "Hockey recent problems" lists one problem per line (#317) */}
+                    <div style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
+                      {value || '(none)'}
+                    </div>
                   </div>
                 ))}
               </div>

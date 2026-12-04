@@ -24,6 +24,7 @@ from scoreboard.app import (
     ANIMATION_FRAME_INTERVAL,
     DEMO_SCENE_SECONDS,
     FRAME_INTERVAL,
+    PROBLEM_HISTORY,
     STALE_AFTER_SECONDS,
     Scene,
     ScoreboardApp,
@@ -617,22 +618,53 @@ def test_status_snapshot_reflects_last_success_and_error(fake_backend, games):
     assert snapshot["Hockey last error at"] != ""
 
 
-def test_status_snapshot_marks_a_score_error_recovered(fake_backend, games):
-    """A blip hours ago must not read as a current problem on the admin page."""
+def test_a_recovered_score_error_becomes_history_not_a_current_problem(fake_backend, games):
+    """A blip hours ago must not read as a current problem on the admin page (#317)."""
     app = build_app(fake_backend, games, favourite_team="TOR")
     app.client.fail = True
     app.refresh()
-    assert "recovered" not in app.status_snapshot()["Hockey last error at"]
+    snapshot = app.status_snapshot()
+    assert "score refresh" in snapshot["Hockey last error"], "a current error is shown"
+    assert snapshot["Hockey last error at"] != "(none)"
+    assert "recovered" not in snapshot["Hockey recent problems"]
 
     app.client.fail = False
     app.refresh()
     snapshot = app.status_snapshot()
-    assert "score refresh" in snapshot["Hockey last error"], "the error itself is still shown"
-    assert "(recovered " in snapshot["Hockey last error at"]
+    assert snapshot["Hockey last error"] == "(none)", "recovered: not current any more"
+    assert snapshot["Hockey last error at"] == "(none)"
+    assert "recovered" in snapshot["Hockey recent problems"], "but kept as history"
+    assert "score refresh" not in snapshot["Hockey recent problems"], "the line is the short cause"
 
     app.client.fail = True
     app.refresh()
-    assert "recovered" not in app.status_snapshot()["Hockey last error at"], "a new error resets it"
+    snapshot = app.status_snapshot()
+    assert "score refresh" in snapshot["Hockey last error"], "a new error is current again"
+    assert len(snapshot["Hockey recent problems"].splitlines()) == 2
+
+
+def test_one_outage_is_one_history_line_with_its_first_time_and_duration(fake_backend, games):
+    app = build_app(fake_backend, games, favourite_team="TOR")
+    app.client.fail = True
+    app.refresh()
+    first = app._problems[0].at
+    for _ in range(3):
+        app.refresh()  # the outage goes on: still one line
+    assert len(app._problems) == 1 and app._problems[0].at == first
+    app.client.fail = False
+    app.refresh()
+    line = app.status_snapshot()["Hockey recent problems"]
+    assert line.count("\n") == 0 and ", recovered " in line and line.endswith(" s)")
+
+
+def test_the_problem_history_is_capped(fake_backend, games):
+    app = build_app(fake_backend, games, favourite_team="TOR")
+    for _ in range(PROBLEM_HISTORY + 3):
+        app.client.fail = True
+        app.refresh()
+        app.client.fail = False
+        app.refresh()
+    assert len(app._problems) == PROBLEM_HISTORY
 
 
 def test_a_good_score_poll_does_not_mark_another_fetch_recovered(fake_backend, games):
