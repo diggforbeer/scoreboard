@@ -52,13 +52,15 @@ from .display.holiday import (
     HOLIDAYS,
     NO_OVERLAY_SCENES,
     THANKSGIVING_DAY_LINES,
+    TREE_EGG_GAP_FACTOR,
+    TREE_EGGS,
     TURKEY_RUN_SECONDS,
     Holiday,
     HolidayOverlay,
     active_holiday,
     christmas_countdown,
+    pick_tree_egg,
     thanksgiving_countdown,
-    tree_egg,
     use_sport,
 )
 from .display.logos import LogoLibrary, LogoSet
@@ -449,6 +451,11 @@ class ScoreboardApp:
         #: The turkey run's pacing (see ``_turkey_egg``): when it started, and when the next is due.
         self._turkey_started: float | None = None
         self._turkey_next_at: float | None = None
+        #: The same for the tree eggs: which is playing, for how long, when it started / is due.
+        self._tree_kind = "quote"
+        self._tree_seconds = 0.0
+        self._tree_started: float | None = None
+        self._tree_next_at: float | None = None
         #: ``scoreboard --eggs``: the tree egg being shown and its monotonic start (eggs.py).
         self._egg_show: tuple[str, float] | None = None
         #: The favourite's goal light is on screen (fast loop); _goal_building
@@ -899,13 +906,36 @@ class ScoreboardApp:
         return self.holiday_overlay.rng.uniform(shortest, longest) * 60
 
     def _tree_egg(self) -> tuple[str, float] | None:
-        """The Christmas tree Easter egg playing now and its age (#509); never in demo mode."""
+        """The Christmas tree Easter egg playing now and its age (#509); never in demo mode.
+
+        Paced like ``_turkey_egg``: a timer from the ``flyby_frequency`` range (stretched), a
+        random pick of the three when it is due, played the first time the tree is drawn."""
         if self._egg_show is not None:
             kind, started = self._egg_show
             return (kind, self.monotonic() - started) if kind != "turkey" else None
         if self._demo_drawing:
             return None
-        return tree_egg(self.clock().timestamp())
+        now = self.monotonic()
+        if self._tree_started is not None:
+            age = now - self._tree_started
+            if age < self._tree_seconds:
+                return self._tree_kind, age
+            self._tree_started = None
+            self._tree_next_at = now + self._tree_gap()
+            return None
+        if self._tree_next_at is None:
+            self._tree_next_at = now + self._tree_gap()
+        if now < self._tree_next_at:
+            return None
+        rng = self.holiday_overlay.rng
+        self._tree_kind = pick_tree_egg(rng)
+        self._tree_seconds = dict((k, s) for k, _w, s in TREE_EGGS)[self._tree_kind]
+        self._tree_started = now
+        return self._tree_kind, 0.0
+
+    def _tree_gap(self) -> float:
+        """Seconds to the next tree egg: the turkey's gap, stretched by ``TREE_EGG_GAP_FACTOR``."""
+        return self._turkey_gap() * TREE_EGG_GAP_FACTOR
 
     def _start_demo_penalty(self, step: DemoStep) -> None:
         """Start a step's penalty screen as the step starts."""

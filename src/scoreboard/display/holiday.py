@@ -1386,19 +1386,19 @@ def christmas_countdown(day: date) -> tuple[str, str] | None:
 
 # -- Christmas tree Easter eggs (#509) -----------------------------------------
 #
-# Very rare extras on the tree screen. Each is a pure function of the clock: time is cut into
-# windows, a seeded roll per window and kind decides whether one starts at the window's top, and
-# ``tree_egg`` says which is playing and how far in it is. Deterministic, so it can be tested and
-# never needs state; the board only drops into the fast loop while the squirrel or fire moves.
+# Rare extras on the tree screen. Paced like the Thanksgiving turkey (#516): a timer drawn from
+# the Holiday Cheer ``flyby_frequency`` gap range, stretched by ``TREE_EGG_GAP_FACTOR``, plays one
+# the first time the tree is drawn once it is due; ``pick_tree_egg`` chooses which. The board
+# only drops into the fast loop while the squirrel or fire moves.
 # Deliberately kept out of README.md, screens.md, demo mode and the rendered snapshots (owner's
 # call): the joke is finding them. ``test_holiday.py`` pins that, as ``test_blowout.py`` does.
 
 #: How long the fire plays, in seconds.
 FIRE_SECONDS = 12.0
-#: Length of one roll window. Odds are "1 in N windows", so 120 windows is about an hour.
-TREE_EGG_WINDOW_SECONDS = 30
-#: (kind, odds, seconds it plays); the earlier kind wins a window both rolled.
-TREE_EGGS = (("quote", 120, 6.0), ("squirrel", 240, 5.0), ("fire", 1440, FIRE_SECONDS))
+#: The tree eggs come this many times less often than the fly-bys at the same setting.
+TREE_EGG_GAP_FACTOR = 3
+#: (kind, weight of the pick, seconds it plays): the fire is one in ten.
+TREE_EGGS = (("quote", 6, 6.0), ("squirrel", 3, 5.0), ("fire", 1, FIRE_SECONDS))
 #: The countdown's two lines, replaced for the quote's few seconds.
 TREE_QUOTE = ("VERY FULL,", "LOTS OF SAP")
 
@@ -1592,20 +1592,11 @@ def draw_burning_tree(
     )
 
 
-def _roll_egg(
-    timestamp: float, table: tuple[tuple[str, int, float], ...], salt: str
-) -> tuple[str, float] | None:
-    window = int(timestamp // TREE_EGG_WINDOW_SECONDS)
-    age = timestamp - window * TREE_EGG_WINDOW_SECONDS
-    for kind, odds, seconds in table:
-        if age < seconds and random.Random(f"{salt}:{kind}:{window}").randrange(odds) == 0:
-            return kind, age
-    return None
-
-
-def tree_egg(timestamp: float) -> tuple[str, float] | None:
-    """The egg playing at ``timestamp`` (seconds since the epoch) and its age, else ``None``."""
-    return _roll_egg(timestamp, TREE_EGGS, "tree-egg")
+def pick_tree_egg(rng: random.Random) -> str:
+    """Which of the three plays when one is due: a weighted pick (``TREE_EGGS``)."""
+    kinds = [kind for kind, _weight, _seconds in TREE_EGGS]
+    weights = [weight for _kind, weight, _seconds in TREE_EGGS]
+    return rng.choices(kinds, weights)[0]
 
 
 def squirrel_pose(age: float) -> tuple[int, int] | None:

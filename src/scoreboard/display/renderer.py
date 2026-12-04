@@ -1306,7 +1306,7 @@ class Renderer:
         """The holiday rotation screen in December (#243): a twinkling tree in
         the favourite's colours on the left, the countdown to the 25th right.
 
-        ``egg`` is a very rare extra (#509), ``(kind, age)`` from ``holiday.tree_egg``: the
+        ``egg`` is a rare extra (#509), ``(kind, age)`` from ``ScoreboardApp._tree_egg``: the
         ``quote`` replaces the countdown's words, the ``squirrel`` pops out of the tree and the
         ``fire`` burns it down to twigs.
         """
