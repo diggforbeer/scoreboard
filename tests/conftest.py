@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
+import requests
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -65,6 +68,29 @@ def _college_table_file(tmp_path, monkeypatch):
     monkeypatch.setenv("SCOREBOARD_COLLEGE_TABLE_FILE", str(tmp_path / "college-table.json"))
 
 
+class _OfflineSession:
+    """Stands in for the football client's ``requests`` session: every request fails at once."""
+
+    def get(self, url, **kwargs):
+        raise requests.ConnectionError("offline: the tests never reach the network")
+
+    def close(self):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def _football_feed_is_offline(monkeypatch):
+    """No test reaches ESPN (#639). Anything that builds a real football client (an Engine, a
+    ScoreboardApp's ``run()``) started a feed thread that made real requests; a ``stop()`` landing
+    mid-request left the thread alive for seconds (``STOP_JOIN_SECONDS``), and the next test that
+    counts ``football-feed`` threads failed, but only when the timing was unlucky. A client that
+    fails at once cannot be mid-request. Tests that exercise the client pass their own session or
+    patch ``_build_session`` themselves, which wins over this."""
+    from scoreboard.football import api
+
+    monkeypatch.setattr(api, "_build_session", _OfflineSession)
+
+
 @pytest.fixture(autouse=True)
 def _restore_idle_screens():
     """A test may register stand-in idle screens (``test_football_idle_selection.register``); they
@@ -77,3 +103,29 @@ def _restore_idle_screens():
     yield
     IDLE_SCREENS.clear()
     IDLE_SCREENS.update(saved)
+
+
+def _feed_threads() -> set[threading.Thread]:
+    return {t for t in threading.enumerate() if t.name == "football-feed" and t.is_alive()}
+
+
+@pytest.fixture(autouse=True)
+def no_leaked_feed_threads():
+    """A test that starts a football feed thread must stop it (#639).
+
+    One left alive is counted by every later test that asserts how many ``football-feed`` threads
+    exist (tests/test_football_worker.py), so the failure showed up as a cascade in tests that did
+    nothing wrong, and only when the order or timing was unlucky. Failing the test that started it
+    names the culprit at once and every time. A thread that is mid-stop gets a moment to finish.
+    """
+    before = _feed_threads()
+    yield
+    leaked = _feed_threads() - before
+    deadline = time.monotonic() + 2.0
+    while leaked and time.monotonic() < deadline:
+        time.sleep(0.02)
+        leaked = {t for t in leaked if t.is_alive()}
+    assert not leaked, (
+        f"{len(leaked)} football-feed thread(s) still running after this test: stop the worker, "
+        "engine or app it started (FeedWorker.stop(), Engine.stop(), ScoreboardApp.shutdown())"
+    )

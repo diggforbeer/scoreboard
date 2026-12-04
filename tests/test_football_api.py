@@ -305,7 +305,9 @@ def test_polling_floor_respects_the_feeds_cache_header():
     assert api.MIN_POLL_SECONDS >= 9  # the feed answers max-age=7..9
 
 
-def test_default_session_retries_and_identifies_itself():
+def test_default_session_retries_and_identifies_itself(monkeypatch):
+    # conftest swaps in an offline session for every test (#639); this one wants the real one
+    monkeypatch.undo()
     session = api._build_session()
     assert "scoreboard" in session.headers["User-Agent"]
     assert session.adapters["https://"].max_retries.total == 3
