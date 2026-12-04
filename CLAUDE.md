@@ -302,6 +302,13 @@ dropped on the next save; there is no migration). The admin page's "My teams" ca
   is not a team: no horn, no idle screens, no colours (`lead`, `teams_for` and `colour_team` skip
   it). The moment's team is a ranked team in the game, else the home side, so the screens have a
   side to favour. A slot alone still starts the football feed.
+- **The peek (#645)**: while a lower-ranked game is live, a sport's **lead team's countdown** borrows the
+  board for 15 s every 3 minutes (`PEEK_SLOT_SECONDS` / `PEEK_PERIOD_SECONDS`, a pure function of the
+  clock; owner's call, 2026-12-04), so you know your main team is up soon. Only the lead team, only when it
+  outranks the live game, never a night-game or bowl slot, never a final. `Priority._peek` returns the
+  moment with `peek=True`; hockey's `_followed_turns` then shows that countdown alone. **Same sport only
+  for now** (`PEEK_SPORTS`): across sports a peek is a sport switch (clean slate, 15 s minimum dwell, goals
+  in the away game re-baselined), tracked in #645. Football's mode has not been taught to show a peek.
 - **The screens read the favourite through `priority.TeamView`**: `ScoreboardApp._hockey_cfg()` and
   `_football_cfg()` wrap `[scoreboard]` / `[football]` and supply `favourite_team`, `followed_teams`
   and `horn_team`. Prose below that says "the favourite" or "followed teams" means those.

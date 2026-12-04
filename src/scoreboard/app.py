@@ -3526,6 +3526,15 @@ class ScoreboardApp:
         cfg = self._hockey_cfg()
         today = self.favourite_game_today()
         favourite_game = None
+        if (
+            self._owner is not None
+            and self._owner.peek
+            and today is not None
+            and today.is_pregame
+        ):
+            # The lead team's countdown is borrowing the board while another game is live (#645):
+            # it holds the slot alone, not in turns with that live game.
+            return [(today, cfg.rotate_seconds)]
         if today is not None and today.is_live:
             if not today.in_intermission:
                 return [(today, cfg.rotate_seconds)]
