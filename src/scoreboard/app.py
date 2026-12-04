@@ -618,6 +618,8 @@ class ScoreboardApp:
         self._hockey_lite_at: float | None = None
         #: The priority layer's current owner (the favourite of the moment), set each loop.
         self._owner: Moment | None = None
+        #: A lead team's countdown borrowing the screen while a lower-ranked game is live (#645).
+        self._peek_moment: Moment | None = None
         #: When the idle rotation began (monotonic): the sports alternate, and this puts the sport
         #: that has the turn at the top of its rotation.
         self._idle_origin = 0.0
@@ -1245,7 +1247,7 @@ class ScoreboardApp:
                     {(sport, gid): timedelta(seconds=s) for gid, s in mode.final_ages().items()}
                 )
         priority = self._priority()
-        owner = priority.owner(
+        owner, self._peek_moment = priority.board(
             {"hockey": hockey_games, "football": football_games, "college": college_games},
             now,
             self._priority_windows(),
@@ -3028,11 +3030,29 @@ class ScoreboardApp:
             champion = self._college.champion_scene()
             if champion is not None:
                 return champion
+        peek = self._peek_scene(allow_fetch=allow_fetch)
+        if peek is not None:
+            return peek
         mode = self._fb() if self._sport in FOOTBALL_SPORTS else None
         if mode is not None:
             return mode.scene()
         scene = self._select_base_scene(allow_fetch=allow_fetch)
         return self._apply_goal_override(scene)
+
+    def _peek_scene(self, *, allow_fetch: bool = True) -> Scene | None:
+        """The countdown of a sport's lead team, for its few seconds over a lower-ranked live game
+        (#645; ``Priority.board`` picks the slot). Drawn over whichever sport is on screen: nothing
+        about the running sport changes. Football's idle screens are 128px only, so it never peeks
+        on a narrower panel."""
+        moment = self._peek_moment
+        if moment is None:
+            return None
+        if moment.sport == "hockey":
+            return self._countdown_or_preview(moment.game, allow_fetch=allow_fetch)
+        mode = self._fb(moment.sport)
+        if mode is None or self.renderer.width < 128:
+            return None
+        return Scene("fb_countdown", fb_game=moment.game)
 
     def _wifi_join_scene(self) -> Scene | None:
         try:
@@ -3526,10 +3546,6 @@ class ScoreboardApp:
         cfg = self._hockey_cfg()
         today = self.favourite_game_today()
         favourite_game = None
-        if self._owner is not None and self._owner.peek and today is not None and today.is_pregame:
-            # The lead team's countdown is borrowing the board while another game is live (#645):
-            # it holds the slot alone, not in turns with that live game.
-            return [(today, cfg.rotate_seconds)]
         if today is not None and today.is_live:
             if not today.in_intermission:
                 return [(today, cfg.rotate_seconds)]
@@ -4115,7 +4131,10 @@ class ScoreboardApp:
         if self._demo_college:
             self._draw_demo_college(scene)
             return
-        mode = self._fb() if self._sport == "college" else None
+        sport = self._sport
+        if scene.kind == "fb_countdown" and self._peek_moment is not None:
+            sport = self._peek_moment.sport  # a peek from the other sport (#645)
+        mode = self._fb(sport) if sport == "college" else None
         if mode is None and scene.kind in ("fb_upset", "fb_champion"):
             mode = self._college  # an upset alert over hockey or the NFL: still the FBS's teams
         if mode is None:

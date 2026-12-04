@@ -543,50 +543,77 @@ def test_a_ranked_thursday_slot_shows_that_nights_game():
 PEEK_LIST = board(("hockey", "NSH"), ("football", "TEN"), ("hockey", "CAR"), ("hockey", "TOR"))
 
 
-def peek_owner(rows, at_seconds, **games):
-    """The owner ``at_seconds`` into a 3-minute cycle (NOW is on a cycle boundary)."""
-    return rows.owner(games, NOW + timedelta(seconds=at_seconds), WINDOWS)
+def peek_at(rows, at_seconds, **games):
+    """``(owner team, peeking team or None)`` ``at_seconds`` into a 3-minute cycle (NOW is on a
+    cycle boundary)."""
+    owner, peek = rows.board(games, NOW + timedelta(seconds=at_seconds), WINDOWS)
+    return owner and owner.team, peek and peek.team
 
 
-def test_the_lead_teams_countdown_peeks_in_when_a_lower_ranked_game_is_live():
+def test_the_lead_teams_countdown_peeks_in_while_a_lower_ranked_game_is_live():
     nsh, car = soon(1, "NSH", "CHI", 50), live(2, "CAR", "NYR")
-    got = peek_owner(PEEK_LIST, 0, hockey=[nsh, car])
-    assert (got.team, got.kind, got.peek) == ("NSH", Kind.COUNTDOWN, True)
-    got = peek_owner(PEEK_LIST, 14, hockey=[nsh, car])
-    assert got.team == "NSH" and got.peek
+    # the owner never changes: CAR keeps the board, NSH only borrows the screen
+    assert peek_at(PEEK_LIST, 0, hockey=[nsh, car]) == ("CAR", "NSH")
+    assert peek_at(PEEK_LIST, 14, hockey=[nsh, car]) == ("CAR", "NSH")
 
 
 def test_the_peek_is_a_short_slot_once_in_a_while():
     nsh, car = soon(1, "NSH", "CHI", 50), live(2, "CAR", "NYR")
     for at in (15, 16, 90, 179):
-        got = peek_owner(PEEK_LIST, at, hockey=[nsh, car])
-        assert (got.team, got.kind, got.peek) == ("CAR", Kind.LIVE, False), at
-    assert peek_owner(PEEK_LIST, 180, hockey=[nsh, car]).peek, "the next cycle"
+        assert peek_at(PEEK_LIST, at, hockey=[nsh, car]) == ("CAR", None), at
+    assert peek_at(PEEK_LIST, 180, hockey=[nsh, car]) == ("CAR", "NSH"), "the next cycle"
+
+
+def test_another_sports_lead_team_peeks_too():
+    car = live(2, "CAR", "NYR")
+    ten = soon(3, "TEN", "JAX", 30)
+    assert peek_at(PEEK_LIST, 0, hockey=[car], football=[ten]) == ("CAR", "TEN")
+    rows = board(("football", "TEN"), ("hockey", "NSH"), ("football", "NYG"))
+    assert peek_at(
+        rows, 0, hockey=[soon(1, "NSH", "CHI", 50)], football=[live(2, "NYG", "DAL")]
+    ) == (
+        "NYG",
+        "NSH",
+    )
+
+
+def test_several_lead_teams_take_turns_in_their_own_slots():
+    rows = board(("hockey", "NSH"), ("football", "TEN"), ("hockey", "CAR"))
+    games = {
+        "hockey": [soon(1, "NSH", "CHI", 50), live(2, "CAR", "NYR")],
+        "football": [soon(3, "TEN", "JAX", 30)],
+    }
+    seen = [rows.board(games, NOW + timedelta(seconds=at), WINDOWS)[1] for at in (0, 15, 30)]
+    assert [m and m.team for m in seen] == ["NSH", "TEN", None]
 
 
 def test_only_the_lead_team_peeks():
     # TOR (rank 4) is not hockey's lead: its countdown never interrupts a live game
     tor, car = soon(1, "TOR", "MTL", 50), live(2, "CAR", "NYR")
-    # CAR (rank 3) outranks TOR, so this is also "not above what is live"
-    assert not peek_owner(PEEK_LIST, 0, hockey=[tor, car]).peek
+    assert peek_at(PEEK_LIST, 0, hockey=[tor, car])[1] is None
 
 
 def test_a_countdown_below_the_live_game_does_not_peek():
     nsh_live, tor = live(1, "NSH", "CHI"), soon(2, "TOR", "MTL", 50)
-    assert not peek_owner(PEEK_LIST, 0, hockey=[nsh_live, tor]).peek
+    assert peek_at(PEEK_LIST, 0, hockey=[nsh_live, tor])[1] is None
 
 
-def test_a_finals_or_an_other_sports_countdown_does_not_peek_yet():
+def test_a_final_never_peeks():
     car = live(2, "CAR", "NYR")
-    assert not peek_owner(PEEK_LIST, 0, hockey=[car], football=[soon(3, "TEN", "JAX", 30)]).peek
     ages = {("hockey", 1): timedelta(minutes=1)}
-    got = PEEK_LIST.owner({"hockey": [final(1, "NSH", "CHI"), car]}, NOW, WINDOWS, ages)
-    assert not got.peek and got.team == "CAR"
+    owner, peek = PEEK_LIST.board({"hockey": [final(1, "NSH", "CHI"), car]}, NOW, WINDOWS, ages)
+    assert owner.team == "CAR" and peek is None
 
 
 def test_a_slot_is_not_a_lead_team_and_never_peeks():
     rows = board(("hockey", "CAR"), ("football", "SNF"))
-    got = rows.owner(
-        {"football": [soon(1, "NYG", "DAL", 20)], "hockey": [live(2, "CAR", "NYR")]}, NOW, WINDOWS
-    )
-    assert got.team == "CAR" and not got.peek
+    games = {"football": [soon(1, "NYG", "DAL", 20)], "hockey": [live(2, "CAR", "NYR")]}
+    owner, peek = rows.board(games, NOW, WINDOWS)
+    assert owner.team == "CAR" and peek is None
+
+
+def test_owner_is_the_same_with_or_without_the_peek():
+    nsh, car = soon(1, "NSH", "CHI", 50), live(2, "CAR", "NYR")
+    games = {"hockey": [nsh, car]}
+    for at in (0, 20):
+        assert PEEK_LIST.owner(games, NOW + timedelta(seconds=at), WINDOWS).team == "CAR"

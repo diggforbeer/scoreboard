@@ -28,7 +28,7 @@ A team is always a (sport, abbreviation) pair: ``BUF`` is Buffalo in both league
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import IntEnum
 from typing import Any, Protocol
@@ -139,9 +139,6 @@ class Moment:
     game: Any
     #: How long ago a final ended (only for ``Kind.FINAL``), else zero.
     age: timedelta = timedelta(0)
-    #: True when a lead team's countdown is borrowing the board for a moment while a lower-ranked
-    #: game is live (#645); the screens show that countdown alone, not the usual turns.
-    peek: bool = False
 
 
 class TeamView:
@@ -309,31 +306,45 @@ class Priority:
         moments = self.moments(games, now, windows, final_ages)
         if not moments:
             return None
+        return self._take_turns(moments, now)
+
+    def board(
+        self,
+        games: Mapping[str, Sequence[GameLike]],
+        now: datetime,
+        windows: Mapping[str, Windows],
+        final_ages: Mapping[tuple[str, int], timedelta] | None = None,
+    ) -> tuple[Moment | None, Moment | None]:
+        """``(owner, peek)``: the owner as :meth:`owner` gives it, and the lead team's countdown
+        that is borrowing the screen for the moment, if any (#645).
+
+        The peek never changes the owner, the sport running or the favourite: the owner's own
+        sport and screens carry on underneath and the board simply draws the countdown for its
+        slot (so there is no sport switch, no re-baselined score, no reset caches)."""
+        moments = self.moments(games, now, windows, final_ages)
+        if not moments:
+            return None, None
         best = self._take_turns(moments, now)
-        return self._peek(best, moments, now) or best
+        return best, self._peek(best, moments, now)
 
     def _peek(self, best: Moment, moments: list[Moment], now: datetime) -> Moment | None:
         """While a lower-ranked game is live, a sport's lead team that has a countdown borrows the
         board for ``PEEK_SLOT_SECONDS`` every ``PEEK_PERIOD_SECONDS`` (#645, owner's call): you are
         watching one game but should know your main team is up soon. Only a sport's lead team, only
-        when it outranks the live game, never a slot; for now only within the sport on screen
-        (``PEEK_SPORTS``). A pure function of the clock, like a slot's turns."""
-        if best.kind is not Kind.LIVE or best.sport not in PEEK_SPORTS:
+        when it outranks the live game, never a slot, any sport's (several take turns). A pure
+        function of the clock, like a slot's turns."""
+        if best.kind is not Kind.LIVE:
             return None
-        lead = self.lead(best.sport)
         candidates = [
             m
             for m in moments
             if m.kind is Kind.COUNTDOWN
-            and m.sport == best.sport
-            and m.team == lead
             and m.rank < best.rank
+            and m.team == self.lead(m.sport)
             and not _is_slot(self.teams[m.rank - 1])
         ]
         slot = int(now.timestamp() % PEEK_PERIOD_SECONDS // PEEK_SLOT_SECONDS)
-        if slot < len(candidates):
-            return replace(candidates[slot], peek=True)
-        return None
+        return candidates[slot] if slot < len(candidates) else None
 
     def _take_turns(self, moments: list[Moment], now: datetime) -> Moment:
         """When the best moment is one of a slot's several live games (a bowl afternoon has three
@@ -381,9 +392,6 @@ START_GRACE = timedelta(minutes=30)
 PEEK_SLOT_SECONDS = 15
 #: ... once in this many seconds, while a lower-ranked game is live.
 PEEK_PERIOD_SECONDS = 180
-#: The sports whose countdown may peek. Hockey first (the same-sport case); a peek across sports is
-#: a sport switch, which resets state and has its own minimum dwell, so it comes later.
-PEEK_SPORTS = frozenset({"hockey"})
 
 
 #: How long each live game of a slot holds the screen before the next one's turn (#640).
