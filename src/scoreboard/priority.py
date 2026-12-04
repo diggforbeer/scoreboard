@@ -286,7 +286,7 @@ class Priority:
                     out.append(Moment(entry.sport, team, rank, Kind.LIVE, game))
                 elif game.is_pregame and window is not None and game.start_utc is not None:
                     until = game.start_utc - now
-                    if timedelta(0) <= until <= window.countdown:
+                    if -START_GRACE <= until <= window.countdown:
                         out.append(Moment(entry.sport, team, rank, Kind.COUNTDOWN, game))
                 elif game.is_final and window is not None:
                     age = final_ages.get((entry.sport, game.id))
@@ -341,6 +341,13 @@ class Priority:
         if self.teams:
             return None
         return next((s for s in TEAM_SPORTS if any(g.is_live for g in games.get(s, ()))), None)
+
+
+#: How long past its scheduled start a game the feed still calls pregame keeps its countdown. The
+#: puck drops (or the ball is kicked) several minutes after the listed time, and the feed stays
+#: pregame until then; without this the ranked team vanished for those minutes and a lower-ranked
+#: team's countdown took the board (NSH at 7:00 pm, TNF's countdown shown instead).
+START_GRACE = timedelta(minutes=30)
 
 
 #: How long each live game of a slot holds the screen before the next one's turn (#640).

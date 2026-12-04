@@ -151,7 +151,16 @@ def test_a_countdown_only_counts_inside_its_sports_window():
     assert pick(LIST, hockey=[soon(1, "NSH", "CHI", 119)]) == ("hockey", "NSH", Kind.COUNTDOWN), (
         "hockey's window is two hours"
     )
-    assert pick(LIST, hockey=[soon(1, "NSH", "CHI", -1)]) is None, "already past the start"
+    assert pick(LIST, hockey=[soon(1, "NSH", "CHI", -1)]) == ("hockey", "NSH", Kind.COUNTDOWN), (
+        "past the listed start but not live yet (the puck has not dropped)"
+    )
+    assert pick(LIST, hockey=[soon(1, "NSH", "CHI", -31)]) is None, "delayed far past the start"
+
+
+def test_a_top_team_past_its_start_still_beats_a_lower_teams_countdown():
+    # NSH's 7:00 game is still `pre` at 7:08 while the TNF countdown (rank 4) is running.
+    got = pick(LIST, hockey=[soon(1, "NSH", "CHI", -8)], football=[soon(2, "NYG", "DAL", 7)])
+    assert got == ("hockey", "NSH", Kind.COUNTDOWN)
 
 
 def test_a_countdown_beats_a_held_final():
