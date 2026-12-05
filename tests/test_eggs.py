@@ -88,6 +88,14 @@ def test_the_roast_is_the_thanksgiving_screen_held_on_thanksgiving_day():
     assert {f["month"] for f in frames} == {11} and not any(f["egg"] for f in frames)
 
 
+def test_the_grinch_plays_on_the_christmas_clock_in_december():
+    frames = tour(("grinch",), total("grinch") - 0.5)
+    assert {f["kind"] for f in frames} == {"clock"}
+    assert {f["month"] for f in frames} == {12}
+    assert frames[0]["egg"] is None and frames[-1]["egg"] is None
+    assert any(f["egg"] == "grinch" for f in frames)
+
+
 def test_the_blowout_plays_its_own_scene():
     frames = tour(("blowout",), total("blowout") - 0.5)
     assert {"christmas_tree", "blowout"} <= {f["kind"] for f in frames}
@@ -111,6 +119,7 @@ def test_the_tour_loops_through_every_egg_in_order():
         if egg and (not played or played[-1] != egg):
             played.append(egg)
     assert played[:6] == ["quote", "squirrel", "fire", "blowout", "april_fools", "turkey"]
+    assert "grinch" in eggs.NAMES
     assert played.count("quote") >= 2, "it goes round again"
 
 

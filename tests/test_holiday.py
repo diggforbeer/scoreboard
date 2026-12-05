@@ -1216,6 +1216,7 @@ def test_tree_eggs_are_kept_out_of_the_guide_readme_and_demo(path):
         "roast_frames",
         "thanksgiving_roast",
         "thanksgiving_day",
+        "grinch",
     ):
         assert word not in text, f"{word!r} must not appear in {path}"
 
@@ -1238,3 +1239,118 @@ def test_no_turkey_run_on_thanksgiving_day(holiday_app):
     app._turkey_started = src.monotonic()  # a run in progress
     app.draw_scene(Scene("thanksgiving"))
     assert app.frame_interval() == FRAME_INTERVAL
+
+
+# -- The Grinch stealing the Christmas clock's presents ----------------------------------------
+
+
+def _clock_app(holiday_app, frequency="occasional"):
+    app, src = _tree_app(holiday_app, frequency)
+    return app, src
+
+
+def test_the_grinch_takes_every_present_in_order_and_leaves_bare_corners():
+    from scoreboard.display.holiday import (
+        _draw_presents_and_snow,
+        grinch_moving,
+        grinch_position,
+        grinch_seconds,
+        grinch_stolen,
+    )
+
+    w, h = 128, 32
+    end = grinch_seconds(w)
+    assert grinch_position(0.0, w) > w, "he comes in from the right edge"
+    counts = [grinch_stolen(t / 10, w) for t in range(int(end * 10))]
+    assert counts == sorted(counts), "presents only ever go into the sack"
+    assert counts[0] == 0 and counts[-1] == 6, "none before he arrives, all six by the end"
+    assert grinch_moving(5.0, w) and not grinch_moving(end - 0.1, w), "the bare beat is slow"
+
+    plain = AsciiCanvas(w, h)
+    _draw_presents_and_snow(plain, 0.0, w, h, None, "")
+    bare = AsciiCanvas(w, h)
+    _draw_presents_and_snow(bare, 0.0, w, h, None, "", end - 0.1)
+    assert not bare.out_of_bounds and len(bare.pixels) < len(plain.pixels)
+    # Not a pixel of any present left, and none of the Grinch: just the snow.
+    assert set(bare.pixels.values()) == {(190, 200, 230)}
+
+
+def test_the_grinch_never_draws_off_the_panel_at_any_age_or_width():
+    from scoreboard.display.holiday import _draw_presents_and_snow, grinch_seconds
+
+    for w in (64, 128):
+        for tenth in range(int(grinch_seconds(w) * 10) + 1):
+            canvas = AsciiCanvas(w, 32)
+            _draw_presents_and_snow(canvas, 1.0, w, 32, None, "", tenth / 10)
+            assert not canvas.out_of_bounds, (w, tenth / 10)
+
+
+def test_without_a_heist_the_christmas_corners_are_unchanged():
+    from scoreboard.display.holiday import HOLIDAYS, _draw_presents_and_snow
+
+    a, b = AsciiCanvas(128, 32), AsciiCanvas(128, 32)
+    HOLIDAYS["christmas"].corners(a, 3.0, 128, 32, None, "")
+    _draw_presents_and_snow(b, 3.0, 128, 32, None, "", None)
+    assert a.pixels == b.pixels
+
+
+def test_the_grinch_follows_the_holiday_frequency_but_less_often(holiday_app):
+    from scoreboard.config import FLYBY_FREQUENCIES
+    from scoreboard.display.holiday import GRINCH_GAP_FACTOR, grinch_seconds
+
+    app, src = _clock_app(holiday_app)
+    shortest, longest = (
+        m * 60 * GRINCH_GAP_FACTOR for m in FLYBY_FREQUENCIES["occasional"].gap_minutes
+    )
+    assert GRINCH_GAP_FACTOR > 1, "rarer than the fly-bys"
+    assert app._grinch_egg() is None, "nothing the moment the clock first appears"
+    gap = app._grinch_next_at - src.monotonic()
+    assert shortest <= gap <= longest
+    src.now += gap - 1
+    assert app._grinch_egg() is None, "not yet"
+    src.now += 1
+    assert app._grinch_egg() == 0.0
+    src.now += 0.5
+    assert app._grinch_egg() == pytest.approx(0.5)
+    src.now += grinch_seconds(128)
+    # A frame this long after the last is capped, so the run carries on rather than ending unseen.
+    assert 0.5 < app._grinch_egg() <= 1.5
+    for _ in range(int(grinch_seconds(128) * 2) + 2):
+        src.now += 0.5
+        age = app._grinch_egg()
+        if age is None:
+            break
+    assert age is None, "over after its own length"
+    assert shortest <= app._grinch_next_at - src.monotonic() <= longest
+
+
+def test_a_heist_cut_short_resumes_when_the_clock_comes_back(holiday_app):
+    app, src = _clock_app(holiday_app)
+    app._grinch_age, app._grinch_last = 4.0, src.monotonic()
+    src.now += 600  # the clock was away for ten minutes
+    assert app._grinch_egg() == pytest.approx(5.0), "picks up where it left off, not past the end"
+
+
+def test_the_grinch_plays_on_the_christmas_clock_only(holiday_app):
+    app, src = _clock_app(holiday_app)
+    app._grinch_age, app._grinch_last = 6.0, src.monotonic()
+    src.now += 0.5
+    app.draw_scene(Scene("clock"))
+    assert app._grinch_age > 6.0, "advanced by drawing the clock"
+    assert app.frame_interval() == ANIMATION_FRAME_INTERVAL, "walking holds the fast loop"
+    before = app._grinch_age
+    src.now += 0.5
+    app.draw_scene(Scene("christmas_tree"))
+    assert app._grinch_age == before, "the tree screen does not run it"
+    now = holiday_app[2]
+    now["t"] = datetime(2026, 12, 28, 18, 0, tzinfo=UTC)
+    app.draw_scene(Scene("clock"))
+    assert app._grinch_age is None and app._grinch_next_at is None, "forgotten out of season"
+
+
+def test_demo_mode_never_runs_the_grinch(holiday_app):
+    app, src = _clock_app(holiday_app)
+    app._demo_drawing = True
+    src.now += 24 * 3600
+    assert app._grinch_egg() is None
+    assert app._grinch_age is None and app._grinch_next_at is None

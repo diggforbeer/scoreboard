@@ -49,6 +49,9 @@ from .display import penalty as penalty_screen
 from .display.college_idle import COLLEGE_DRAWERS
 from .display.fonts import FontSet
 from .display.holiday import (
+    CORNER_SCENES,
+    GRINCH_GAP_FACTOR,
+    GRINCH_MAX_STEP,
     HOLIDAYS,
     NO_OVERLAY_SCENES,
     THANKSGIVING_DAY_LINES,
@@ -59,6 +62,7 @@ from .display.holiday import (
     HolidayOverlay,
     active_holiday,
     christmas_countdown,
+    grinch_seconds,
     pick_tree_egg,
     thanksgiving_countdown,
     use_sport,
@@ -470,6 +474,11 @@ class ScoreboardApp:
         self._tree_seconds = 0.0
         self._tree_started: float | None = None
         self._tree_next_at: float | None = None
+        #: The Grinch's heist on the Christmas clock: seconds played so far (None when not running),
+        #: when it was last drawn, and when the next is due.
+        self._grinch_age: float | None = None
+        self._grinch_last: float = 0.0
+        self._grinch_next_at: float | None = None
         #: ``scoreboard --eggs``: the tree egg being shown and its monotonic start (eggs.py).
         self._egg_show: tuple[str, float] | None = None
         #: The favourite's goal light is on screen (fast loop); _goal_building
@@ -843,6 +852,7 @@ class ScoreboardApp:
         self.clock = lambda: real_clock() + offset
         started = self.monotonic()
         self._egg_show = (phase.egg, started) if phase.egg else None
+        self._demo_holiday = HOLIDAYS.get(phase.holiday) if phase.holiday else None
         if phase.prank:
             # April Fools only happens on the day, on a Preds board: force it for this stretch.
             self.april_fools_active = lambda: True  # type: ignore[method-assign]
@@ -852,6 +862,7 @@ class ScoreboardApp:
                 self.sleep(self.frame_interval())
         finally:
             self._egg_show = None
+            self._demo_holiday = None
             self.__dict__.pop("april_fools_active", None)
 
     def _demo_step_list(self) -> list[DemoStep]:
@@ -929,7 +940,8 @@ class ScoreboardApp:
         random pick of the three when it is due, played the first time the tree is drawn."""
         if self._egg_show is not None:
             kind, started = self._egg_show
-            return (kind, self.monotonic() - started) if kind != "turkey" else None
+            known = kind in {k for k, _w, _s in TREE_EGGS}
+            return (kind, self.monotonic() - started) if known else None
         if self._demo_drawing:
             return None
         now = self.monotonic()
@@ -949,6 +961,40 @@ class ScoreboardApp:
         self._tree_seconds = dict((k, s) for k, _w, s in TREE_EGGS)[self._tree_kind]
         self._tree_started = now
         return self._tree_kind, 0.0
+
+    def _grinch_egg(self) -> float | None:
+        """The Grinch's age (seconds into his run) while he is stealing the clock's presents.
+
+        Paced like the tree eggs, stretched ``GRINCH_GAP_FACTOR``: the timer counts from the first
+        draw of the Christmas clock; a run starts the first time it is drawn once due. The run
+        only advances while the clock is drawn (a slice of at most ``GRINCH_MAX_STEP`` per
+        frame), so a rotation that moves on mid-heist picks it up when the clock comes back.
+        Never in demo mode.
+        """
+        if self._egg_show is not None:
+            kind, started = self._egg_show
+            return self.monotonic() - started if kind == "grinch" else None
+        if self._demo_drawing:
+            return None
+        now = self.monotonic()
+        if self._grinch_age is not None:
+            self._grinch_age += min(now - self._grinch_last, GRINCH_MAX_STEP)
+            self._grinch_last = now
+            if self._grinch_age < grinch_seconds(self.renderer.width):
+                return self._grinch_age
+            self._grinch_age = None
+            self._grinch_next_at = now + self._grinch_gap()
+            return None
+        if self._grinch_next_at is None:
+            self._grinch_next_at = now + self._grinch_gap()
+        if now < self._grinch_next_at:
+            return None
+        self._grinch_age, self._grinch_last = 0.0, now
+        return 0.0
+
+    def _grinch_gap(self) -> float:
+        """Seconds to the next heist: the turkey's gap, stretched by ``GRINCH_GAP_FACTOR``."""
+        return self._turkey_gap() * GRINCH_GAP_FACTOR
 
     def _tree_gap(self) -> float:
         """Seconds to the next tree egg: the turkey's gap, stretched by ``TREE_EGG_GAP_FACTOR``."""
@@ -4423,6 +4469,13 @@ class ScoreboardApp:
             holiday = self._football_game_holiday(scene, holiday)
         min_gap, max_gap = self.settings.holiday.flyby_gap_minutes
         sport, favourite = self._colour_scheme(favourite)
+        grinch_age = None
+        if holiday is not None and holiday.name == "christmas":
+            if scene.kind in CORNER_SCENES:
+                grinch_age = self._grinch_egg()
+        else:
+            # Out of season: a half-played heist (or its timer) must not wait for next December.
+            self._grinch_age = self._grinch_next_at = None
         with self._colour_context(sport):
             self._overlay_animating = self.holiday_overlay.draw(
                 self.canvas,
@@ -4435,4 +4488,5 @@ class ScoreboardApp:
                 max_gap_seconds=max_gap * 60,
                 day=self.clock().astimezone(self.tz).date(),
                 favourite=favourite,
+                grinch_age=grinch_age,
             )
