@@ -1216,6 +1216,7 @@ def test_tree_eggs_are_kept_out_of_the_guide_readme_and_demo(path):
         "roast_frames",
         "thanksgiving_roast",
         "thanksgiving_day",
+        "grinch",
     ):
         assert word not in text, f"{word!r} must not appear in {path}"
 
@@ -1238,3 +1239,286 @@ def test_no_turkey_run_on_thanksgiving_day(holiday_app):
     app._turkey_started = src.monotonic()  # a run in progress
     app.draw_scene(Scene("thanksgiving"))
     assert app.frame_interval() == FRAME_INTERVAL
+
+
+# -- The Grinch stealing the Christmas clock's presents ----------------------------------------
+
+
+def _clock_app(holiday_app, frequency="occasional"):
+    app, src = _tree_app(holiday_app, frequency)
+    return app, src
+
+
+def test_the_grinch_takes_every_present_in_order_and_leaves_bare_corners():
+    from scoreboard.display.holiday import (
+        _draw_presents_and_snow,
+        grinch_moving,
+        grinch_position,
+        grinch_seconds,
+        grinch_stolen,
+    )
+
+    w, h = 128, 32
+    end = grinch_seconds(w)
+    assert grinch_position(0.0, w) > w, "he comes in from the right edge"
+    counts = [grinch_stolen(t / 10, w) for t in range(int(end * 10))]
+    assert counts == sorted(counts), "presents only ever go into the sack"
+    assert counts[0] == 0 and counts[-1] == 6, "none before he arrives, all six by the end"
+    assert grinch_moving(5.0, w) and not grinch_moving(end - 0.1, w), "the bare beat is slow"
+
+    plain = AsciiCanvas(w, h)
+    _draw_presents_and_snow(plain, 0.0, w, h, None, "")
+    bare = AsciiCanvas(w, h)
+    _draw_presents_and_snow(bare, 0.0, w, h, None, "", end - 0.1)
+    assert not bare.out_of_bounds and len(bare.pixels) < len(plain.pixels)
+    # Not a pixel of any present left, and none of the Grinch: just the snow.
+    assert set(bare.pixels.values()) == {(190, 200, 230)}
+
+
+def test_the_grinch_never_draws_off_the_panel_at_any_age_or_width():
+    from scoreboard.display.holiday import _draw_presents_and_snow, grinch_seconds
+
+    for w in (64, 128):
+        for tenth in range(int(grinch_seconds(w) * 10) + 1):
+            canvas = AsciiCanvas(w, 32)
+            _draw_presents_and_snow(canvas, 1.0, w, 32, None, "", tenth / 10)
+            assert not canvas.out_of_bounds, (w, tenth / 10)
+
+
+def test_without_a_heist_the_christmas_corners_are_unchanged():
+    from scoreboard.display.holiday import HOLIDAYS, _draw_presents_and_snow
+
+    a, b = AsciiCanvas(128, 32), AsciiCanvas(128, 32)
+    HOLIDAYS["christmas"].corners(a, 3.0, 128, 32, None, "")
+    _draw_presents_and_snow(b, 3.0, 128, 32, None, "", None)
+    assert a.pixels == b.pixels
+
+
+def test_the_grinch_follows_the_holiday_frequency_but_less_often(holiday_app):
+    from scoreboard.config import FLYBY_FREQUENCIES
+    from scoreboard.display.holiday import GRINCH_GAP_FACTOR, grinch_seconds
+
+    app, src = _clock_app(holiday_app)
+    shortest, longest = (
+        m * 60 * GRINCH_GAP_FACTOR for m in FLYBY_FREQUENCIES["occasional"].gap_minutes
+    )
+    assert GRINCH_GAP_FACTOR > 1, "rarer than the fly-bys"
+    assert app._grinch_egg() is None, "nothing the moment the clock first appears"
+    gap = app._grinch_next_at - src.monotonic()
+    assert shortest <= gap <= longest
+    src.now += gap - 1
+    assert app._grinch_egg() is None, "not yet"
+    src.now += 1
+    assert app._grinch_egg() == 0.0
+    src.now += 0.5
+    assert app._grinch_egg() == pytest.approx(0.5)
+    src.now += grinch_seconds(128)
+    # A frame this long after the last is capped, so the run carries on rather than ending unseen.
+    assert 0.5 < app._grinch_egg() <= 1.5
+    for _ in range(int(grinch_seconds(128) * 2) + 2):
+        src.now += 0.5
+        age = app._grinch_egg()
+        if age is None:
+            break
+    assert age is None, "over after its own length"
+    assert shortest <= app._grinch_next_at - src.monotonic() <= longest
+
+
+def test_a_heist_cut_short_resumes_when_the_clock_comes_back(holiday_app):
+    app, src = _clock_app(holiday_app)
+    app._grinch_age, app._grinch_last = 4.0, src.monotonic()
+    src.now += 600  # the clock was away for ten minutes
+    assert app._grinch_egg() == pytest.approx(5.0), "picks up where it left off, not past the end"
+
+
+def test_the_grinch_plays_on_the_christmas_clock_only(holiday_app):
+    app, src = _clock_app(holiday_app)
+    app._grinch_age, app._grinch_last = 6.0, src.monotonic()
+    src.now += 0.5
+    app.draw_scene(Scene("clock"))
+    assert app._grinch_age > 6.0, "advanced by drawing the clock"
+    assert app.frame_interval() == ANIMATION_FRAME_INTERVAL, "walking holds the fast loop"
+    before = app._grinch_age
+    src.now += 0.5
+    app.draw_scene(Scene("christmas_tree"))
+    assert app._grinch_age == before, "the tree screen does not run it"
+    now = holiday_app[2]
+    now["t"] = datetime(2026, 12, 28, 18, 0, tzinfo=UTC)
+    app.draw_scene(Scene("clock"))
+    assert app._grinch_age is None and app._grinch_next_at is None, "forgotten out of season"
+
+
+def test_demo_mode_never_runs_the_grinch(holiday_app):
+    app, src = _clock_app(holiday_app)
+    app._demo_drawing = True
+    src.now += 24 * 3600
+    assert app._grinch_egg() is None
+    assert app._grinch_age is None and app._grinch_next_at is None
+
+
+# -- The Grinch taking a logo off a countdown, or a held final's score -----------------------------
+
+
+def _scoreboard_scene(app, tmp_path, name):
+    """A demo scene (``countdown``, ``game_final`` or ``game_live``) on an app with circle logos, a
+    renderer that really draws text (the app's fake graphics draw none) and a recording canvas."""
+    from PIL import Image, ImageDraw
+
+    from scoreboard.demo import demo_steps
+    from scoreboard.display.logos import LogoLibrary
+    from test_render import make_renderer
+
+    scene = next(
+        s.scene for s in demo_steps("NSH", datetime(2026, 10, 14, tzinfo=UTC)) if s.name == name
+    )
+    for abbrev in (scene.game.away.abbrev, scene.game.home.abbrev):
+        im = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+        ImageDraw.Draw(im).ellipse((2, 2, 29, 29), fill=(*team_color(abbrev), 255))
+        im.save(tmp_path / f"{abbrev}.png")
+    app.renderer = make_renderer(LogoLibrary([tmp_path]))
+    app.canvas = AsciiCanvas(128, 32)
+    return scene
+
+
+def _draw_base(app, scene):
+    """The ordinary scene on a clean canvas, as ``_draw_scene`` leaves it before the overlay."""
+    app.canvas.Clear()
+    if scene.kind == "countdown":
+        app.renderer.draw_countdown(app.canvas, scene.game, app.clock(), None)
+    else:
+        app.renderer.draw_game(app.canvas, scene.game)
+    return app.canvas
+
+
+def test_the_renderer_reports_where_logos_and_scores_land(holiday_app, tmp_path):
+    app, _src, _now = holiday_app
+    scene = _scoreboard_scene(app, tmp_path, "game_final")
+    r = app.renderer
+    away, home = r.logo_rects(scene.game)
+    logos = AsciiCanvas(r.width, r.height)
+    r._draw_logos(logos, r.logos.get(scene.game.away.abbrev), r.logos.get(scene.game.home.abbrev))
+    for x, y in logos.pixels:
+        box = away if x < r.width // 2 else home
+        assert box[0] <= x <= box[2] and box[1] <= y <= box[3], (x, y)
+    whole = _draw_base(app, scene)
+    for box in r.score_rects(scene.game):
+        # The digits are inside their box, and the box holds nothing else (logos, divider).
+        assert whole.lit(*box), box
+        assert not set(whole.lit(*box)) & set(logos.pixels)
+        assert not whole.lit(box[0] - 1, 0, box[0] - 1, 14), "a clear column either side"
+        assert not whole.lit(box[2] + 1, 0, box[2] + 1, 14)
+    # Text layout (no artwork): nothing for him to take.
+    r.logos = None
+    assert r.logo_rects(scene.game) is None and r.score_rects(scene.game) is None
+
+
+def test_the_grinch_only_robs_what_is_safe_to_rob(holiday_app, tmp_path):
+    app, _src = _clock_app(holiday_app)
+    countdown = _scoreboard_scene(app, tmp_path, "countdown")
+    final = _scoreboard_scene(app, tmp_path, "game_final")
+    live = _scoreboard_scene(app, tmp_path, "game_live")
+    assert app._grinch_scene_kind(Scene("clock")) == "presents"
+    assert app._grinch_scene_kind(countdown) == "logo"
+    assert app._grinch_scene_kind(final) == "score"
+    assert app._grinch_scene_kind(live) is None, "never a live score"
+    assert app._grinch_scene_kind(Scene("goal", live.game)) is None
+    app.renderer.logos = None
+    assert app._grinch_scene_kind(countdown) is None and app._grinch_scene_kind(final) is None
+
+
+@pytest.mark.parametrize(("name", "kind"), [("countdown", "logo"), ("game_final", "score")])
+def test_a_theft_blanks_only_what_he_took_and_gives_it_back(holiday_app, tmp_path, name, kind):
+    from scoreboard.display.holiday import grinch_has_taken, grinch_seconds
+
+    app, _src = _clock_app(holiday_app)
+    scene = _scoreboard_scene(app, tmp_path, name)
+    w = app.renderer.width
+    for side in (0, 1):
+        app._grinch_side = side
+        stops, rects = app._grinch_route(kind, scene)
+        assert len(rects) == (1 if kind == "logo" else 2)
+        end = grinch_seconds(w, stops)
+        taken = next(t / 10 for t in range(int(end * 10)) if grinch_has_taken(t / 10, w, stops))
+        base = _draw_base(app, scene).pixels.copy()
+        # He stands in the bottom 16 rows; the top half of every box is only ever the thing itself.
+        top = [(x0, y0, x1, min(y1, 15)) for x0, y0, x1, y1 in rects]
+
+        def held(canvas, top=top, base=base):
+            return all(
+                canvas.pixels.get(k) == v
+                for box in top
+                for k, v in base.items()
+                if box[0] <= k[0] <= box[2] and box[1] <= k[1] <= box[3]
+            )
+
+        _draw_base(app, scene)
+        app._draw_grinch_theft(taken - 0.1, stops, rects)
+        assert held(app.canvas), "still there until his hand closes"
+        for age in (taken + 0.3, end - 0.1):
+            _draw_base(app, scene)
+            app._draw_grinch_theft(age, stops, rects)
+            assert not any(app.canvas.lit(*box) for box in top), (name, side, age)
+        # Everything else up top is untouched while he has it (the other logo, the clock text).
+        outside = {
+            k: v
+            for k, v in base.items()
+            if not any(r[0] <= k[0] <= r[2] and r[1] <= k[1] <= r[3] for r in rects) and k[1] < 15
+        }
+        assert all(app.canvas.pixels.get(k) == v for k, v in outside.items())
+        # The run over, he draws nothing and the scene is exactly as it was.
+        _draw_base(app, scene)
+        assert app._draw_grinch_theft(end + 1, stops, rects) is False
+        assert app.canvas.pixels == base
+
+
+def test_a_theft_never_draws_off_the_panel(holiday_app, tmp_path):
+    from scoreboard.display.holiday import grinch_seconds
+
+    app, _src = _clock_app(holiday_app)
+    for name, kind in (("countdown", "logo"), ("game_final", "score")):
+        scene = _scoreboard_scene(app, tmp_path, name)
+        for side in (0, 1):
+            app._grinch_side = side
+            stops, rects = app._grinch_route(kind, scene)
+            for tenth in range(int(grinch_seconds(128, stops) * 10)):
+                _draw_base(app, scene)
+                app._draw_grinch_theft(tenth / 10, stops, rects)
+                assert not app.canvas.out_of_bounds, (name, side, tenth)
+
+
+def test_a_run_waits_for_a_scene_of_its_own_kind(holiday_app, tmp_path):
+    app, src = _clock_app(holiday_app)
+    countdown = _scoreboard_scene(app, tmp_path, "countdown")
+    app._grinch_age, app._grinch_last, app._grinch_kind = 3.0, src.monotonic(), "logo"
+    src.now += 0.5
+    assert app._grinch_egg(Scene("clock"), "presents") is None, "not on the clock"
+    assert app._grinch_age == 3.0
+    assert app._grinch_egg(countdown, "logo") == pytest.approx(3.5)
+
+
+def test_the_idle_timer_starts_a_theft_on_whatever_screen_is_up(holiday_app, tmp_path):
+    app, src = _clock_app(holiday_app)
+    final = _scoreboard_scene(app, tmp_path, "game_final")
+    assert app._grinch_egg(final, "score") is None
+    src.now = app._grinch_next_at
+    assert app._grinch_egg(final, "score") == 0.0 and app._grinch_kind == "score"
+
+
+def test_draw_scene_runs_a_christmas_theft_and_holds_the_fast_loop(holiday_app, tmp_path):
+    from scoreboard.display.holiday import grinch_has_taken
+
+    app, src = _clock_app(holiday_app)
+    scene = _scoreboard_scene(app, tmp_path, "countdown")
+    app._grinch_side = 0
+    stops, _rects = app._grinch_route("logo", scene)
+    app._grinch_age, app._grinch_last, app._grinch_kind = 0.0, src.monotonic(), "logo"
+    saw_fast = False
+    for _ in range(400):
+        src.now += 0.1
+        app.draw_scene(scene)
+        saw_fast = saw_fast or app._overlay_animating
+        assert not app.canvas.out_of_bounds
+        if grinch_has_taken(app._grinch_age, 128, stops):
+            break
+    assert saw_fast, "he is walking: the fast loop"
+    assert grinch_has_taken(app._grinch_age, 128, stops), "reached the logo"
