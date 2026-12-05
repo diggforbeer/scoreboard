@@ -58,6 +58,7 @@ def test_a_college_step_is_drawn_with_the_college_logos_in_the_demo_directory(fa
         seen["directory"] = nfl.active_directory()
 
     app._draw_scene = spy
+    app._demo_drawing = True  # as both demo loops set it
     app._demo_college = True
     app.draw_scene(Scene("fb_scores"))
     assert seen["logos"] is college_set and seen["directory"] is DEMO_DIRECTORY
@@ -113,3 +114,19 @@ def test_the_admin_demo_shows_the_top_teams_sport_and_pins_it(fake_backend, game
     app.set_demo_mode(False)
     app.draw()
     assert app.current_mode() == app._desired_sport()
+
+
+def test_the_nfl_demo_steps_draw_while_college_is_the_running_sport(fake_backend, games):
+    # Seen on a board ranking Clemson first: the demo's NFL steps (WSH at NYG) were drawn in the
+    # live college directory, which has no WSH, and the service died with UnknownTeamError.
+    from scoreboard.config import TeamEntry
+
+    app, _ = demo_app(fake_backend, games)
+    app.settings.teams = [TeamEntry("college", "CLEM")]
+    app.set_demo_mode(True)
+    steps = football_demo_steps(app.clock())
+    assert any(not s.college for s in steps)
+    for _ in range(len(steps)):
+        app.draw()  # every step, NFL and college, against the real renderer
+        app._demo_next_step_at = 0.0
+    assert app.current_mode() == "college"
