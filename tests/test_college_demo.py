@@ -80,3 +80,14 @@ def test_the_demo_loop_marks_each_step_college_or_not(fake_backend, games, monke
     app._draw_scene = lambda scene: flags.append(app._demo_college)
     run_demo_for_frames(app, src, 3 * TICKS_PER_SCENE)
     assert flags[:3] == [False, True, False]
+
+
+def test_a_college_top_team_gets_the_football_demo_not_hockeys(fake_backend, games):
+    # _initial_sport gives "college" for a board whose first team is a college one; the
+    # step list used to test == "football" only and fell through to hockey's.
+    app, _ = demo_app(fake_backend, games)
+    for sport in ("football", "college"):
+        app._sport = sport
+        names = [s.name for s in app._demo_step_list()]
+        assert names == [s.name for s in football_demo_steps(app.clock())]
+        assert any(s.college for s in app._demo_step_list())

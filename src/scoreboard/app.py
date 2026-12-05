@@ -857,7 +857,8 @@ class ScoreboardApp:
     def _demo_step_list(self) -> list[DemoStep]:
         """The steps for the board's sport; football's are all text and field, no sound (#359)."""
         # Imported here: demo builds Scene objects, so a top-level import would be circular.
-        if self._sport == "football":
+        if self._sport in FOOTBALL_SPORTS:
+            # College steps are appended to football's list, so one set serves both.
             from .football.demo import football_demo_steps
 
             return football_demo_steps(self.clock())
