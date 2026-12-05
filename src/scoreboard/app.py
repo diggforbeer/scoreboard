@@ -4101,6 +4101,7 @@ class ScoreboardApp:
                 # The demo shows the screens of the top-ranked team's sport, not of whichever
                 # sport a live game happened to put on screen.
                 top = self._initial_sport(self.settings)
+                log.info("Demo started: showing %s (screen was %s)", top, self._sport)
                 if top != self._sport:
                     self._switch_sport(top, force_clean=True)
             self._draw_demo_step()
