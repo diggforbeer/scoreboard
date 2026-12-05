@@ -20,7 +20,7 @@ from datetime import UTC, datetime, tzinfo
 from enum import StrEnum
 from typing import Any
 
-from .bowls import bowl_name
+from .bowls import ARMY_NAVY_HEADLINE, bowl_name, is_army_navy
 from .playtext import PlayText, parse_text
 from .teams import COLLEGE_SLOTS, in_night_slot, team_by_id
 
@@ -329,6 +329,9 @@ class FbGame:
         status = _dict(comp.get("status") or event.get("status"))
         stype = _dict(status.get("type"))
         season_type = _int(_dict(event.get("season")).get("type"), None)
+        headline = _headline(comp) if season_type == 3 else ""
+        if not headline and is_army_navy(away.abbrev, home.abbrev):
+            headline = ARMY_NAVY_HEADLINE
         return FbGame(
             id=game_id,
             away=away,
@@ -356,7 +359,7 @@ class FbGame:
                 if name
             ),
             leaders=_leaders(comp) if _str(stype.get("state")) == POST else (),
-            headline=_headline(comp) if season_type == 3 else "",
+            headline=headline,
             venue_city=_str(_dict(_dict(comp.get("venue")).get("address")).get("city")),
             time_valid=comp.get("timeValid") is not False,
         )

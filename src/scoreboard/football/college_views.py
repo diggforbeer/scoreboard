@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from ..config import CFP_FIELD_DEFAULT
-from .bowls import BowlName, bowl_name
+from .bowls import ARMY_NAVY_HEADLINE, BowlName, bowl_name
 from .college_rankings import POLL_AP, POLL_CFP, POLL_NAMES
 from .college_standings import ConferenceRow, short_conference
 
@@ -214,7 +214,9 @@ def _postseason_games(ctx: IdleContext) -> list[FbGame]:
     seen: dict[int, FbGame] = {}
     for pool in pools:
         for game in pool:
-            if game.season_type == POSTSEASON and game.id not in seen:
+            if (
+                game.season_type == POSTSEASON or game.headline == ARMY_NAVY_HEADLINE
+            ) and game.id not in seen:
                 seen[game.id] = game
     return list(seen.values())
 

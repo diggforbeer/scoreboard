@@ -425,3 +425,23 @@ def test_the_cache_tab_lists_the_slate_and_clears_it():
     after = mode._client_factory().session.calls[before:]
     assert any(c[1] and c[1].get("seasontype") == "3" for c in after), "refetched afresh"
     assert mode.snapshot.idle.bowls_cached is not None
+
+
+def test_army_navy_is_named_though_espn_files_it_as_regular_season():
+    """ESPN gives it season type 2, week 16 and no note, so it is named from the two teams."""
+    assert bowl_name("Army-Navy Game").short == "ARMY-NAVY"
+    with use_directory(FBS):
+        game = raw_bowl(away=("ARMY", 349), home=("NAVY", 2426), season_type=2)
+        other = raw_bowl(away=("UGA", UGA), home=("TEX", TEX), season_type=2)
+    assert (game.season_type, game.headline) == (2, "Army-Navy Game")
+    assert other.headline == ""
+    assert not game.in_slot("BOWLS")
+
+
+def test_army_navy_fills_the_bowl_list_as_a_regular_season_game():
+    with use_directory(FBS):
+        game = raw_bowl(away=("ARMY", 349), home=("NAVY", 2426), season_type=2)
+    game = dataclasses.replace(game, id=9, state="pre", start_utc=at(4))
+    view = build_bowls(ctx(week=[game, *slate()]))
+    row = next(r for r in view.rows if r.game.id == 9)
+    assert row.name.short == "ARMY-NAVY"

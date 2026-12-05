@@ -57,7 +57,12 @@ _SHORT: tuple[tuple[str, str], ...] = (
     ("first responder", "FIRST RESPONDER"),
     ("arizona", "ARIZONA"),
     ("liberty", "LIBERTY"),
+    ("army-navy", "ARMY-NAVY"),
 )
+
+#: Headline given to the Army-Navy game, which ESPN files as a regular-season game (type 2, week
+#: 16, no notes) a week before the bowls, so the bowl schedule would never list it.
+ARMY_NAVY_HEADLINE = "Army-Navy Game"
 
 #: ``BowlName.short`` of the national championship game.
 TITLE_NAME = "CFP CHAMPIONSHIP"
@@ -121,6 +126,11 @@ def bowl_name(headline: str) -> BowlName:
             return BowlName(short, False, False)
     host = _host(text)
     return BowlName(_fallback(headline) or "POSTSEASON", False, host is not None)
+
+
+def is_army_navy(away: str, home: str) -> bool:
+    """Whether two teams (ESPN abbreviations) are Army and Navy."""
+    return {away.strip().upper(), home.strip().upper()} == {"ARMY", "NAVY"}
 
 
 def is_title_game(headline: str) -> bool:
