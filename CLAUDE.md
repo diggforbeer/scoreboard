@@ -1035,16 +1035,25 @@ one timer from the `flyby_frequency` gap range, stretched `GRINCH_GAP_FACTOR` (3
 occasional), started the first time the clock is drawn once due, then a run of about 15 s. Unlike the tree
 eggs the run **only advances while the clock is drawn** (at most `GRINCH_MAX_STEP` per frame), so a rotation
 that moves on mid-heist finds him carrying on when the clock returns; leaving the Christmas window forgets it.
-Never in demo mode; same fences and no-snapshots rule (`grinch` is in `test_holiday.py`'s fence list).
+**He also steals off the scoreboard** (owner's call, 2026-12-05: "logo and final score are okay"): what he takes is
+whatever scene is up when the timer comes due (`_grinch_scene_kind`): the clock's presents; a hockey
+**countdown / preview**'s team logo (a random side per run; the score and time stay readable); a **held final**'s
+score (both digits). **Never a live game's score**, a goal screen or anything else, and only in the logo layout
+(`Renderer.logo_rects` / `score_rects` give the pixel boxes; no artwork, nothing to take). He stands in front of
+it, and when his hand closes (`THEFT_DELAY_SECONDS`) its box is overdrawn black over the finished scene
+(`_draw_grinch_theft`, called after the holiday overlay, like the turkey's patches); it stays dark until the run
+ends (`grinch_seconds(width, stops)`), then the plain scene is back. A run waits for a scene of its own kind
+(`_grinch_kind`), so it never carries a logo theft onto the clock. Hockey scenes only: football's idle and final
+screens are not robbed. Never in demo mode; same fences and no-snapshots rule (`grinch` is in `test_holiday.py`'s fence list).
 `scoreboard --eggs grinch` plays it (`eggs.Phase.holiday` forces the christmas decorations on, since the tour
-has no Holiday Cheer settings). Not verified on hardware (#4): the 20fps cost on a Pi 4.
+has no Holiday Cheer settings; the two scoreboard thefts need the board's team logos). Not verified on hardware (#4): the 20fps cost on a Pi 4.
 
 On **Thanksgiving Day itself** (#626) the `thanksgiving` screen draws a steaming roast on a platter
 (`display/holiday.py` `draw_thanksgiving_roast`, two steam frames at 2 fps and one stray feather drifting down beside the steam, in the turkey's own slot)
 instead of the walking turkey, and the turkey run never starts: same family, same rule, never
 documented user-facing (no `screens.md` picture, no demo step), pinned by the same fence tests.
 
-**To see them: `scoreboard --eggs [quote|squirrel|fire|blowout|april_fools|turkey|roast|grinch]`** (`eggs.py`,
+**To see them: `scoreboard --eggs [quote|squirrel|fire|blowout|april_fools|turkey|roast|grinch|grinch_logo|grinch_score]`** (`eggs.py`,
 `ScoreboardApp.run_eggs`): a hidden flag (`argparse.SUPPRESS`, absent from `--help`, README and
 `screens.md`) that loops every egg on the real panel, or plays just the one named. Each is a `plan()`
 of `Phase`s (a calm moment, the egg, a calm moment). The tree eggs hold the tree screen's date in

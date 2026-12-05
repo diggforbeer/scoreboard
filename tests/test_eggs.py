@@ -96,6 +96,17 @@ def test_the_grinch_plays_on_the_christmas_clock_in_december():
     assert any(f["egg"] == "grinch" for f in frames)
 
 
+@pytest.mark.parametrize(
+    ("name", "scene"), [("grinch_logo", "countdown"), ("grinch_score", "game")]
+)
+def test_the_grinch_thefts_play_on_their_own_scoreboard_scene(name, scene):
+    frames = tour((name,), total(name) - 0.5)
+    assert {f["kind"] for f in frames} == {scene}
+    assert {f["month"] for f in frames} == {12}
+    assert frames[0]["egg"] is None and frames[-1]["egg"] is None
+    assert any(f["egg"] == name for f in frames)
+
+
 def test_the_blowout_plays_its_own_scene():
     frames = tour(("blowout",), total("blowout") - 0.5)
     assert {"christmas_tree", "blowout"} <= {f["kind"] for f in frames}

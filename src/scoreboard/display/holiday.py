@@ -847,19 +847,21 @@ def _heist_stops(width: int) -> tuple[float, float]:
     return right - GRINCH_WIDTH + _GRINCH_SACK_WIDTH, left + stack_width - 2
 
 
-def _heist_timeline(width: int) -> list[tuple[float, float, float, float]]:
+def _heist_timeline(
+    width: int, stops: tuple[float, ...] | None = None
+) -> list[tuple[float, float, float, float]]:
     """His walk as legs of (start time, end time, start x, end x); he stands still when the two x
-    are equal. Entering from the right, the right stack, across, the left stack, out to the left."""
-    right_stop, left_stop = _heist_stops(width)
+    are equal. Entering from the right, a pause at each of ``stops`` (the presents' two stacks by
+    default, or the one thing he takes off the scoreboard), then out to the left."""
     legs = []
     t = 0.0
     x = float(width + 2)
-    for target, wait in ((right_stop, GRINCH_GRAB_SECONDS), (left_stop, GRINCH_GRAB_SECONDS)):
+    for target in stops if stops is not None else _heist_stops(width):
         walk = (x - target) / GRINCH_SPEED
         legs.append((t, t + walk, x, target))
         t += walk
-        legs.append((t, t + wait, target, target))
-        t += wait
+        legs.append((t, t + GRINCH_GRAB_SECONDS, target, target))
+        t += GRINCH_GRAB_SECONDS
         x = target
     out = -GRINCH_WIDTH - 2
     walk = (x - out) / GRINCH_SPEED
@@ -867,14 +869,14 @@ def _heist_timeline(width: int) -> list[tuple[float, float, float, float]]:
     return legs
 
 
-def grinch_seconds(width: int) -> float:
+def grinch_seconds(width: int, stops: tuple[float, ...] | None = None) -> float:
     """Seconds a run lasts on a panel ``width`` wide: his walk, then a beat with bare corners."""
-    return _heist_timeline(width)[-1][1] + GRINCH_BARE_SECONDS
+    return _heist_timeline(width, stops)[-1][1] + GRINCH_BARE_SECONDS
 
 
-def grinch_position(age: float, width: int) -> float | None:
+def grinch_position(age: float, width: int, stops: tuple[float, ...] | None = None) -> float | None:
     """The sprite's left edge at ``age`` seconds, or ``None`` before he comes / once he is gone."""
-    for start, end, x0, x1 in _heist_timeline(width):
+    for start, end, x0, x1 in _heist_timeline(width, stops):
         if start <= age < end:
             return x0 + (x1 - x0) * (age - start) / (end - start)
     return None
@@ -892,25 +894,52 @@ def grinch_stolen(age: float | None, width: int) -> int:
     )
 
 
-def grinch_moving(age: float, width: int) -> bool:
+def grinch_moving(age: float, width: int, stops: tuple[float, ...] | None = None) -> bool:
     """True while he is on the panel (the fast loop); the bare beat after is the slow one."""
-    return grinch_position(age, width) is not None
+    return grinch_position(age, width, stops) is not None
 
 
-def draw_grinch(canvas: Any, age: float, width: int, height: int) -> None:
-    """The Grinch at ``age``, sack bulging with whatever he has taken so far."""
-    x = grinch_position(age, width)
+#: `scoreboard --eggs` names -> what the Grinch goes after (see `_grinch_scene_kind` in app.py).
+GRINCH_EGG_KINDS = {"grinch": "presents", "grinch_logo": "logo", "grinch_score": "score"}
+#: A thing taken off the scoreboard vanishes this long after he reaches it, as his hand closes.
+THEFT_DELAY_SECONDS = 0.5
+#: How full his sack looks once he has the logo or the score.
+THEFT_LOOT = 3
+
+
+def grinch_has_taken(age: float | None, width: int, stops: tuple[float, ...]) -> bool:
+    """Whether the logo / score he came for is in his sack at ``age`` (and stays gone until the
+    run ends): he has reached it and closed his hand."""
+    if age is None or age < 0:
+        return False
+    start = _heist_timeline(width, stops)[1][0]
+    return age >= start + THEFT_DELAY_SECONDS
+
+
+def draw_grinch(
+    canvas: Any,
+    age: float,
+    width: int,
+    height: int,
+    stops: tuple[float, ...] | None = None,
+    loot: int | None = None,
+) -> None:
+    """The Grinch at ``age``, sack bulging with whatever he has taken so far.
+
+    ``stops`` and ``loot`` are for a theft off the scoreboard (the stops he pauses at, and how many
+    presents' worth fills the sack); by default he is robbing the clock's present stacks."""
+    x = grinch_position(age, width, stops)
     if x is None:
         return
     left = round(x)
     top = height - GRINCH_HEIGHT
     # Walking: the legs swap as he goes; standing at a stack he shifts weight slowly.
-    moving = any(s <= age < e and a != b for s, e, a, b in _heist_timeline(width))
+    moving = any(s <= age < e and a != b for s, e, a, b in _heist_timeline(width, stops))
     frame = GRINCH_FRAMES[int(age / (0.25 if moving else 0.6)) % len(GRINCH_FRAMES)]
-    stolen = grinch_stolen(age, width)
+    stolen = grinch_stolen(age, width) if loot is None else loot
     # Sack behind his back (right of him, since he faces left): taller and fuller with each present.
     sack_rows = 3 + stolen
-    boxes = [PRESENT_COLOURS[i % 3][0][1] for i in range(stolen)]
+    boxes = [PRESENT_COLOURS[i % 3][0][1] for i in range(stolen)] if loot is None else []
     for row in range(sack_rows):
         y = top + GRINCH_HEIGHT - 2 - row
         inset = 1 if row == sack_rows - 1 else 0

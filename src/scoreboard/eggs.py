@@ -24,7 +24,18 @@ from .display.holiday import TREE_EGGS, TURKEY_RUN_SECONDS, grinch_seconds, nth_
 from .scene import Scene
 
 #: The tour's items, in order.
-NAMES = ("quote", "squirrel", "fire", "blowout", "april_fools", "turkey", "roast", "grinch")
+NAMES = (
+    "quote",
+    "squirrel",
+    "fire",
+    "blowout",
+    "april_fools",
+    "turkey",
+    "roast",
+    "grinch",
+    "grinch_logo",
+    "grinch_score",
+)
 #: A calm moment of the plain screen before and after each, so the start and end are seen.
 PAUSE_SECONDS = 2.0
 #: Where the tree screen's date is held, so its countdown shows whatever the real date is.
@@ -100,6 +111,16 @@ def plan(name: str) -> list[Phase]:
             Phase(clock, PAUSE_SECONDS, holiday="christmas"),
             Phase(clock, grinch_seconds(PANEL_WIDTH), egg="grinch", holiday="christmas"),
             Phase(clock, PAUSE_SECONDS, holiday="christmas"),
+        ]
+    if name in ("grinch_logo", "grinch_score"):
+        # A logo on a countdown, or a held final's score (the tour's board needs its logos).
+        scene = _demo_scene("countdown" if name == "grinch_logo" else "game_final")
+        # Either side's logo can be the one he takes: allow for the farther walk.
+        length = max(grinch_seconds(PANEL_WIDTH, (x - 6.0,)) for x in (16, 64, 112))
+        return [
+            Phase(scene, PAUSE_SECONDS, holiday="christmas"),
+            Phase(scene, length, egg=name, holiday="christmas"),
+            Phase(scene, PAUSE_SECONDS, holiday="christmas"),
         ]
     if name == "roast":
         screen = Scene("thanksgiving")
