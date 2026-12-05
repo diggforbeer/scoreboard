@@ -857,7 +857,8 @@ class ScoreboardApp:
     def _demo_step_list(self) -> list[DemoStep]:
         """The steps for the board's sport; football's are all text and field, no sound (#359)."""
         # Imported here: demo builds Scene objects, so a top-level import would be circular.
-        if self._sport == "football":
+        if self._sport in FOOTBALL_SPORTS:
+            # College steps are appended to football's list, so one set serves both.
             from .football.demo import football_demo_steps
 
             return football_demo_steps(self.clock())
@@ -1356,6 +1357,8 @@ class ScoreboardApp:
         """Switch the sport on screen when the ranked list wants another, but not twice within
         ``SPORT_MIN_DWELL_SECONDS``: a game starting is taken at once after a quiet spell, yet two
         borderline moments cannot make the board flip back and forth."""
+        if self._demo_mode:
+            return  # the live demo pins the top-ranked sport until it ends
         wanted = self._desired_sport()
         favourite = self._hockey_cfg().favourite_team
         if favourite != self._hockey_favourite:
@@ -4095,11 +4098,17 @@ class ScoreboardApp:
                 self._demo_was_on = True
                 self._demo_real_logos = self.renderer.logos
                 self._demo_steps, self._demo_step_index, self._demo_next_step_at = [], 0, 0.0
+                # The demo shows the screens of the top-ranked team's sport, not of whichever
+                # sport a live game happened to put on screen.
+                top = self._initial_sport(self.settings)
+                if top != self._sport:
+                    self._switch_sport(top, force_clean=True)
             self._draw_demo_step()
             return
         if self._demo_was_on:
             self._demo_was_on = False
             self.renderer.logos = self._demo_real_logos
+            self._choose_sport(force=True)  # back to whatever the ranked list wants now
         self.draw_scene(self.select_scene())
 
     def _begin_frame(self, key: object) -> None:

@@ -80,3 +80,36 @@ def test_the_demo_loop_marks_each_step_college_or_not(fake_backend, games, monke
     app._draw_scene = lambda scene: flags.append(app._demo_college)
     run_demo_for_frames(app, src, 3 * TICKS_PER_SCENE)
     assert flags[:3] == [False, True, False]
+
+
+def test_a_college_top_team_gets_the_football_demo_not_hockeys(fake_backend, games):
+    # _initial_sport gives "college" for a board whose first team is a college one; the
+    # step list used to test == "football" only and fell through to hockey's.
+    app, _ = demo_app(fake_backend, games)
+    for sport in ("football", "college"):
+        app._sport = sport
+        names = [s.name for s in app._demo_step_list()]
+        assert names == [s.name for s in football_demo_steps(app.clock())]
+        assert any(s.college for s in app._demo_step_list())
+
+
+def test_the_admin_demo_shows_the_top_teams_sport_and_pins_it(fake_backend, games):
+    from scoreboard.config import TeamEntry
+
+    app, _ = demo_app(fake_backend, games)
+    stub_renderer(app)
+    app.settings.teams = [TeamEntry("college", "CLEM"), TeamEntry("hockey", "NSH")]
+    assert app.current_mode() == "hockey"  # the app was built on the hockey favourite
+
+    app.set_demo_mode(True)
+    app.draw()
+    assert app.current_mode() == "college"
+    expected = [s.scene for s in football_demo_steps(app.clock())]
+    assert app._demo_scene == expected[0]
+
+    app.tick()  # the sport chooser must not pull the board back mid-demo
+    assert app.current_mode() == "college"
+
+    app.set_demo_mode(False)
+    app.draw()
+    assert app.current_mode() == app._desired_sport()
