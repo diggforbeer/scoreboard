@@ -24,6 +24,7 @@ from .college_views import (
     build_bowls,
     build_cfp,
     build_conference,
+    build_rivalries,
     build_scores,
 )
 from .idle_views import (
@@ -166,3 +167,9 @@ def _college_bowls(ctx: IdleContext) -> BowlsView | None:
     """The bowl schedule: the ranked list's bowls first, then the next ones; skipped when the board
     has no postseason games."""
     return build_bowls(ctx)
+
+
+@idle_screen("cfb_rivalries")
+def _college_rivalries(ctx: IdleContext) -> BowlsView | None:
+    """The week's rivalry games, results as they come (#651); skipped when there are none."""
+    return build_rivalries(ctx)

@@ -472,3 +472,39 @@ def test_the_rivalry_table_is_well_formed():
     assert len(RIVALRIES) > 200
     assert all(lo < hi and name == name.upper() and name for (lo, hi), name in RIVALRIES.items())
     assert all(name.isascii() for name in RIVALRIES.values())
+
+
+def rival_game(away, home, gid, *, state="post"):
+    with use_directory(FBS):
+        game = raw_bowl(away=away, home=home, season_type=2)
+    return dataclasses.replace(game, id=gid, state=state, start_utc=at(1))
+
+
+def test_the_rivalry_recap_lists_the_weeks_rivals_the_ranked_lists_first():
+    sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
+    iron = rival_game(("ALA", 333), ("AUB", 2), 12, state="in")
+    plain = rival_game(("UGA", UGA), ("TEX", TEX), 13)
+    view = IDLE_SCREENS["cfb_rivalries"](ctx(week=[iron, plain, sc], favourite="CLEM"))
+    assert [(r.game.id, r.mine, r.name.short) for r in view.rows] == [
+        (11, True, "PALMETTO BOWL"),
+        (12, False, "IRON BOWL"),
+    ]
+    assert all(r.name.major for r in view.rows)  # named in amber
+    assert not IDLE_SCREENS["cfb_rivalries"](ctx(week=[plain]))
+
+
+def test_the_rivalry_recap_is_registered_opt_in_and_draws_in_bounds():
+    assert "cfb_rivalries" in IDLE_SCREENS and "cfb_rivalries" in COLLEGE_SCREENS
+    assert "cfb_rivalries" in VALID_ROTATION_SCREENS
+    assert "cfb_rivalries" not in [name for name, _ in DEFAULT_COLLEGE_ROTATION]
+    sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
+    canvas = AsciiCanvas(128, 32)
+    ci.draw_cfb_bowls(renderer(), canvas, BowlsView((ci_row(sc),)), 0)
+    assert not canvas.out_of_bounds
+
+
+def ci_row(game):
+    from scoreboard.football.bowls import BowlName
+    from scoreboard.football.college_views import BowlRow
+
+    return BowlRow(game, True, BowlName(game.rivalry, False, True))

@@ -182,6 +182,8 @@ def build_scores(ctx: IdleContext) -> ScoresView | None:
 #: Rows the bowl schedule holds besides a ranked-list team's own games, which are always all in:
 #: eight scroll past in about 8 seconds (``football.scroll``), so the slot stays short.
 BOWL_FILL_ROWS = 8
+#: The most rivalry games the recap holds (a full rivalry Saturday has about twenty).
+RIVALRY_ROWS = 16
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,4 +247,33 @@ def build_bowls(ctx: IdleContext) -> BowlsView | None:
         key=lambda g: (g.start_utc or datetime.max.replace(tzinfo=UTC), g.id),
     )[:BOWL_FILL_ROWS]
     rows = tuple(BowlRow(g, g.id in mine_ids, bowl_name(g.headline)) for g in (*mine, *rest))
+    return BowlsView(rows) if rows else None
+
+
+# -- the rivalry games (cfb_rivalries) ------------------------------------------------------------
+
+
+def build_rivalries(ctx: IdleContext) -> BowlsView | None:
+    """The week's rivalry games as the bowl schedule's table (#651): today's slate and the week's
+    games whose pair is in ``rivalries.RIVALRIES``, the ranked list's own first, then live, upcoming
+    and finished (a result stays in until ESPN's week turns, which is the point of the screen).
+    Each row is named for its rivalry, in amber. ``None`` (skip, never blank) with none."""
+    week = ctx.idle.week(ctx.now)
+    seen: dict[int, FbGame] = {}
+    for pool in (ctx.games, week.games if week is not None else ()):
+        for game in pool:
+            if game.rivalry and game.id not in seen:
+                seen[game.id] = game
+    team_list = {
+        t.strip().upper()
+        for t in (ctx.config.favourite_team, *getattr(ctx.config, "followed_teams", ()))
+        if t
+    }
+    games = sorted(seen.values(), key=lambda g: g.sort_key())
+    mine = [g for g in games if any(g.involves(t) for t in team_list)]
+    rest = [g for g in games if g not in mine]
+    rows = tuple(
+        BowlRow(g, g in mine, BowlName(g.rivalry, False, True))
+        for g in (*mine, *rest)[:RIVALRY_ROWS]
+    )
     return BowlsView(rows) if rows else None

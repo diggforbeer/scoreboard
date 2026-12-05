@@ -329,6 +329,7 @@ VALID_ROTATION_SCREENS = (
     "cfb_schedule",
     "cfb_scores",
     "cfb_bowls",
+    "cfb_rivalries",
 )
 
 #: Rotation screen names a release renamed: still accepted in a saved config, mapped to the
@@ -352,6 +353,7 @@ COLLEGE_SCREENS = (
     "cfb_schedule",
     "cfb_scores",
     "cfb_bowls",
+    "cfb_rivalries",
 )
 #: Football's screens plus the clock, which both sports draw: what football's default rotation is
 #: made of.

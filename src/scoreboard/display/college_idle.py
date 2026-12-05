@@ -9,6 +9,7 @@ drawn here yet; with none registered a college board has no idle rows and sits o
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -333,10 +334,19 @@ def draw_cfb_bowls(r: Any, canvas: Any, view: Any, scroll: int = 0) -> None:
             r.text(canvas, font, x, y, color, text)
             x += text_width(font, text) + BOWL_GAP
         room = r.width - BOWL_RIGHT_PAD - total - BOWL_GAP - BOWL_NAME_X
-        name = r._fit_text(font, row.name.short, room)
+        name = row.name.short
+        if text_width(font, name) > room:  # ``PALMETTO BOWL`` -> ``PALMETTO`` before an ellipsis
+            name = re.sub(r" (BOWL|TROPHY|CUP)$", "", name)
+        name = r._fit_text(font, name, room)
         r.text(canvas, font, BOWL_NAME_X, y, AMBER if row.name.major else ink, name)
 
 
 @college_screen("cfb_bowls")
 def _draw_bowls(r: Any, canvas: Any, scene: Any, now: Any) -> None:
+    draw_cfb_bowls(r, canvas, scene.fb_idle, scene.scroll_px)
+
+
+@college_screen("cfb_rivalries")
+def _draw_rivalries(r: Any, canvas: Any, scene: Any, now: Any) -> None:
+    """The rivalry recap is the bowl schedule's table, each game named for its rivalry."""
     draw_cfb_bowls(r, canvas, scene.fb_idle, scene.scroll_px)
