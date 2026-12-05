@@ -255,7 +255,7 @@ def build_bowls(ctx: IdleContext) -> BowlsView | None:
 
 
 def build_rivalries(ctx: IdleContext) -> BowlsView | None:
-    """The rivalry games of rivalry week as the bowl schedule's table (#651): today's slate, the
+    """The rivalry games of rivalry week as the bowl schedule's table (#561): today's slate, the
     week's games and the finals the mode remembered, whose pair is in ``rivalries.RIVALRIES``.
     The ranked list's own games lead, in the list's order, then live, upcoming and finished; each
     row is named for its rivalry, in amber. Only in rivalry week and Army-Navy's weekend

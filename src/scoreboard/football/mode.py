@@ -1015,7 +1015,7 @@ class FootballMode:
         self, games: Sequence[FbGame], snap: FeedSnapshot, now: float, utc: datetime
     ) -> tuple[FbGame, ...]:
         """Rivalry finals kept past ESPN's week, which turns on the Tuesday and would take a
-        Saturday's results off the recap (#651). Forgotten when rivalry week is over."""
+        Saturday's results off the recap (#561). Forgotten when rivalry week is over."""
         if not in_rivalry_window(utc):
             self._rivalry_seen.clear()
             return ()

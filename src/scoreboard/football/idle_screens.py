@@ -58,7 +58,7 @@ class IdleContext:
     games: Sequence[FbGame]
     idle: IdleSnapshot
     config: FootballConfig
-    #: Finished games the mode has kept past ESPN's week (the rivalry recap, #651).
+    #: Finished games the mode has kept past ESPN's week (the rivalry recap, #561).
     remembered: Sequence[FbGame] = ()
 
 
@@ -173,5 +173,5 @@ def _college_bowls(ctx: IdleContext) -> BowlsView | None:
 
 @idle_screen("cfb_rivalries")
 def _college_rivalries(ctx: IdleContext) -> BowlsView | None:
-    """The week's rivalry games, results as they come (#651); skipped when there are none."""
+    """The week's rivalry games, results as they come (#561); skipped when there are none."""
     return build_rivalries(ctx)
