@@ -1094,7 +1094,7 @@ ESPN marks no rivalry (empty `notes` for Clemson-South Carolina and Army-Navy), 
 is the board's own table: FBS pairs keyed by **ESPN team id** (the NFL shares ids and abbreviations), generated
 from Wikipedia's rivalry list by `scripts/build-rivalries.py` (`--saved FILE` reads a saved API reply, Wikipedia
 rate-limits; `--check` fails when the committed file is stale; names that miss are printed, FCS pairs are
-dropped). A name is the game's own, else its trophy's, else `RIVALRY` (about 100 of 235 pairs). `football/
+dropped). A name is the game's own, else its trophy's, else a hand-written `PAIR_NAMES` entry (only certain ones), else `RIVALRY` (97 of 235 pairs, most just long series, left generic on purpose, #653). `football/
 rivalries.py` is the pure lookup; `FbGame.rivalry` is set only for **regular-season college** games (the active
 directory's league, so an NFL game never matches). It drives two things: the **`cfb_rivalries`** screen (the
 bowl schedule's table, each row named in amber, the ranked list's games first in the list's rank order; in
@@ -1102,8 +1102,8 @@ the default college rotation but only in `in_rivalry_window`: US Thanksgiving th
 and Army-Navy's weekend at Thanksgiving + 15..17 days, league time; `FootballMode._rivalry_seen` keeps finals
 past ESPN's Tuesday week turn) and the **preview's top line**, where the rivalry name leads in amber and the
 week takes a turn every `DETAIL_SECONDS` (not on a bye-week preview). Army-Navy is also named and listed on
-the bowl schedule (`ARMY_NAVY_HEADLINE`; ESPN files it as type 2, week 16). Not yet: the live tag and held
-final, the 64px fallback, Army-Navy as a `BOWLS` slot game, and a hand review of the unnamed pairs (#561).
+the bowl schedule (`ARMY_NAVY_HEADLINE`; ESPN files it as type 2, week 16). Not built, by decision: a live tag and held-final line, a 64px fallback (idle football
+screens are 128px only) and Army-Navy as a `BOWLS` slot game. Not seen on a real rivalry Saturday yet.
 
 ## College team picker data (#543)
 

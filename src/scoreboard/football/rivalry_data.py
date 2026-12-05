@@ -18,6 +18,7 @@ RIVALRIES: dict[tuple[int, int], str] = {
     (221, 277): "BACKYARD BRAWL",  # PITT-WVU
     (333, 344): "BATTLE FOR HIGHWAY 82",  # ALA-MSST
     (2439, 2440): "BATTLE FOR NEVADA",  # NEV-UNLV
+    (96, 2633): "BATTLE FOR THE BARREL",  # UK-TENN
     (193, 2132): "BATTLE FOR THE BELL",  # CIN-M-OH
     (195, 276): "BATTLE FOR THE BELL",  # MRSH-OHIO
     (2572, 2655): "BATTLE FOR THE BELL",  # USM-TULN
@@ -30,6 +31,7 @@ RIVALRIES: dict[tuple[int, int], str] = {
     (99, 2655): "BATTLE FOR THE RAG",  # LSU-TULN
     (23, 278): "BATTLE FOR THE VALLEY",  # FRES-SJSU
     (8, 142): "BATTLE LINE",  # ARK-MIZ
+    (99, 245): "BATTLE LINE",  # LSU-TA&M
     (166, 2638): "BATTLE OF I-10",  # NMSU-UTEP
     (189, 2649): "BATTLE OF I-75 TROPHY",  # BGSU-TOL
     (2449, 2751): "BATTLE OF THE BASINS",  # NDSU-WYO
@@ -175,12 +177,10 @@ RIVALRIES: dict[tuple[int, int], str] = {
     (158, 2305): "RIVALRY",  # KU-NEB
     (142, 2306): "RIVALRY",  # KSU-MIZ
     (158, 2306): "RIVALRY",  # KSU-NEB
-    (96, 2633): "RIVALRY",  # UK-TENN
     (96, 238): "RIVALRY",  # UK-VAN
     (309, 2348): "RIVALRY",  # UL-LT
     (97, 235): "RIVALRY",  # LOU-MEM
     (99, 344): "RIVALRY",  # LSU-MSST
-    (99, 245): "RIVALRY",  # LSU-TA&M
     (120, 213): "RIVALRY",  # MD-PSU
     (120, 164): "RIVALRY",  # MD-RUTG
     (120, 258): "RIVALRY",  # MD-UVA
