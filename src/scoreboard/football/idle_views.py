@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from .bowls import TITLE_NAME, bowl_name, game_day
-from .teams import is_team, team, team_by_id
+from .rivalries import game_rivalry
+from .teams import active_directory, is_team, team, team_by_id
 
 if TYPE_CHECKING:
     from .idle import CalendarEntry, StandingsRow
@@ -120,6 +121,9 @@ class PreviewView:
     major: bool = False
     #: The national championship game: the preview gets the trophy (#641).
     title: bool = False
+    #: A rivalry game's panel name (``PALMETTO BOWL``), which the top line shows in turn with the
+    #: week (#561). Empty for any other game.
+    rivalry: str = ""
 
 
 def _known(abbrev: str) -> bool:
@@ -334,6 +338,14 @@ def build_college_preview(ctx: IdleContext) -> PreviewView | None:
         day=day,
         major=major,
         title=title,
+        rivalry=(
+            game_rivalry(team(away).espn_id, team(home).espn_id, season_type)
+            if active_directory().league == "college-football"  # the NFL shares ESPN ids
+            and _known(away)
+            and _known(home)  # an FCS opponent is in no directory
+            and tag != "BYE WEEK"  # that line already says what the week is
+            else ""
+        ),
     )
 
 

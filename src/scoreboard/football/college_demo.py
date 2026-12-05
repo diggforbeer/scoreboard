@@ -391,6 +391,14 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
         day="12/31",
     )
 
+    rivalry_preview = dataclasses.replace(
+        PreviewView(
+            "SC", "CLEM", datetime(2026, 11, 28, 20, 0, tzinfo=UTC), "", "WEEK 13", "6-5", "9-2",
+            None, 8,
+        ),
+        rivalry=rivalry_name(_IDS["SC"], _IDS["CLEM"]),
+    )  # fmt: skip
+
     title_headline = "College Football Playoff National Championship"
     title_preview = bowl_preview(
         title_headline, datetime(2027, 1, 20, 1, 30, tzinfo=UTC), title=True
@@ -435,6 +443,7 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
         step(Scene("cfb_bowls", fb_idle=results), "cfb_bowls_played"),
         step(Scene("cfb_rivalries", fb_idle=rivalries), "cfb_rivalries"),
         step(Scene("cfb_preview", fb_idle=alamo_preview), "cfb_preview_bowl"),
+        step(Scene("cfb_preview", fb_idle=rivalry_preview), "cfb_preview_rivalry"),
         step(Scene("cfb_preview", fb_idle=cfp_preview), "cfb_preview_cfp"),
         step(Scene("cfb_preview", fb_idle=title_preview), "cfb_preview_title"),
         step(Scene("fb_champion", fb_game=title_final, fb_elapsed=0.0), "cfb_champion"),

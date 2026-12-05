@@ -542,3 +542,34 @@ def test_finals_the_mode_remembered_stay_on_the_recap_after_the_week_turns():
     sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
     snap = IdleContext(0.0, RIVALRY_SAT, [], IdleSnapshot(), fcfg(favourite_team="UGA"), (sc,))
     assert [r.game.id for r in IDLE_SCREENS["cfb_rivalries"](snap).rows] == [11]
+
+
+def test_a_rivalry_game_s_preview_names_the_rivalry_and_alternates_with_the_week():
+    from test_football_college_preview import NOV20, view_of
+
+    game = dataclasses.replace(
+        rival_game(("SC", 2579), ("CLEM", 228), 21, state="pre"),
+        start_utc=datetime(2026, 11, 28, 20, 0, tzinfo=UTC),
+    )
+    view = view_of(favourite="CLEM", games=[game], now=NOV20, payload=None)
+    assert view.rivalry == "PALMETTO BOWL"
+    plain = view_of(
+        favourite="UGA",
+        games=[
+            dataclasses.replace(
+                rival_game(("UGA", UGA), ("TEX", TEX), 22, state="pre"),
+                start_utc=datetime(2026, 11, 28, 20, 0, tzinfo=UTC),
+            )
+        ],
+        now=NOV20,
+        payload=None,  # the fixture's own schedule would bring Georgia Tech
+    )
+    assert plain.rivalry == ""
+    frames = []
+    for at_ in (0.0, 3.0):  # the two 3-second phases of the top line
+        canvas = AsciiCanvas(128, 32)
+        with use_directory(FBS):
+            renderer().draw_fb_preview(canvas, view, datetime.fromtimestamp(at_, UTC))
+        assert not canvas.out_of_bounds
+        frames.append(canvas.pixels if hasattr(canvas, "pixels") else str(canvas))
+    assert frames[0] != frames[1]
