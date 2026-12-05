@@ -1317,8 +1317,16 @@ The `college-football` branch adds the FBS as its own sport in the ranked `[[tea
 | `cfb_bowls_played`: Once under way a row says `LIVE` or `FINAL` with the score; the ranked list's games stay in, other played bowls drop out. | `cfb_preview_bowl`: A bowl's preview: the bowl's name (sponsor dropped), then every 3 seconds its city and network in its place (`SAN ANTONIO  ESPN`). |
 | ![cfb_preview_cfp](docs/football/cfb_preview_cfp.png) | ![cfb_preview_title](docs/football/cfb_preview_title.png) |
 | `cfb_preview_cfp`: A Playoff game not yet slotted: ESPN's placeholder time is not drawn (`TBD`, and the date read from the feed's own detail, since the placeholder `05:00Z` is the evening before in the US). | `cfb_preview_title`: The national championship's preview: the name shimmers gold with a small trophy either side (#641). |
-| ![cfb_champion](docs/football/cfb_champion.png) |  |
-| `cfb_champion`: The national champion, once the title game is final: `NATIONAL CHAMPIONS` in gold, the winner in its colours, a trophy each side and twinkling confetti, then the score. Held for `final_hold_minutes`, any sport on screen, 128px only. The lead team's touchdown sound plays only if it won the title; otherwise silent. One switch, `[football] champion_screen` (default on; the admin page's College football card), covers it and the preview's trophy. |  |
+| ![cfb_champion](docs/football/cfb_champion.png) | ![cfb_rivalries](docs/football/cfb_rivalries.png) |
+| `cfb_champion`: The national champion, once the title game is final: `NATIONAL CHAMPIONS` in gold, the winner in its colours, a trophy each side and twinkling confetti, then the score. Held for `final_hold_minutes`, any sport on screen, 128px only. The lead team's touchdown sound plays only if it won the title; otherwise silent. One switch, `[football] champion_screen` (default on; the admin page's College football card), covers it and the preview's trophy. | `cfb_rivalries` (#561): The week's rivalry games in the bowl schedule's table, each named for its rivalry in amber (`PALMETTO` drops a trailing `BOWL` when the matchup needs the room); the ranked list's own first. In the default rotation, but only in rivalry week (Thanksgiving through the Wednesday after) and Army-Navy weekend. |
+| ![cfb_preview_rivalry](docs/football/cfb_preview_rivalry.png) |  |
+| `cfb_preview_rivalry` (#561): A rivalry game's preview: its name in amber leads the top line (`PALMETTO BOWL`) and the week takes a turn every 3 seconds. |  |
+
+**Rivalry games (#561).** ESPN marks no rivalry, so `football/rivalry_data.py` (built from Wikipedia's list by
+`scripts/build-rivalries.py`, keyed by ESPN id) names them; `FbGame.rivalry` is set for regular-season
+college games only. `cfb_rivalries` is a default rotation row listing the week's rivalry games (today's slate,
+the week's games and the finals the mode remembered; no request of its own), shown only in rivalry week and
+Army-Navy's weekend. A rivalry game's own preview carries its name (`cfb_preview_rivalry`).
 
 **Bowl season.** `cfb_bowls` is in the default college rotation and skips itself outside bowl season.
 Its games come from today's slate, the week's games and a request of its own for the whole

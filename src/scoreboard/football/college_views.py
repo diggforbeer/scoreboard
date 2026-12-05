@@ -10,9 +10,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from ..config import CFP_FIELD_DEFAULT
-from .bowls import BowlName, bowl_name
+from .bowls import ARMY_NAVY_HEADLINE, BowlName, bowl_name
 from .college_rankings import POLL_AP, POLL_CFP, POLL_NAMES
 from .college_standings import ConferenceRow, short_conference
+from .rivalries import in_rivalry_window
 
 if TYPE_CHECKING:
     from .idle_screens import IdleContext
@@ -182,6 +183,8 @@ def build_scores(ctx: IdleContext) -> ScoresView | None:
 #: Rows the bowl schedule holds besides a ranked-list team's own games, which are always all in:
 #: eight scroll past in about 8 seconds (``football.scroll``), so the slot stays short.
 BOWL_FILL_ROWS = 8
+#: The most rivalry games the recap holds (a full rivalry Saturday has about twenty).
+RIVALRY_ROWS = 16
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,7 +217,9 @@ def _postseason_games(ctx: IdleContext) -> list[FbGame]:
     seen: dict[int, FbGame] = {}
     for pool in pools:
         for game in pool:
-            if game.season_type == POSTSEASON and game.id not in seen:
+            if (
+                game.season_type == POSTSEASON or game.headline == ARMY_NAVY_HEADLINE
+            ) and game.id not in seen:
                 seen[game.id] = game
     return list(seen.values())
 
@@ -243,4 +248,43 @@ def build_bowls(ctx: IdleContext) -> BowlsView | None:
         key=lambda g: (g.start_utc or datetime.max.replace(tzinfo=UTC), g.id),
     )[:BOWL_FILL_ROWS]
     rows = tuple(BowlRow(g, g.id in mine_ids, bowl_name(g.headline)) for g in (*mine, *rest))
+    return BowlsView(rows) if rows else None
+
+
+# -- the rivalry games (cfb_rivalries) ------------------------------------------------------------
+
+
+def build_rivalries(ctx: IdleContext) -> BowlsView | None:
+    """The rivalry games of rivalry week as the bowl schedule's table (#561): today's slate, the
+    week's games and the finals the mode remembered, whose pair is in ``rivalries.RIVALRIES``.
+    The ranked list's own games lead, in the list's order, then live, upcoming and finished; each
+    row is named for its rivalry, in amber. Only in rivalry week and Army-Navy's weekend
+    (``in_rivalry_window``); ``None`` (skip, never blank) outside it or with none."""
+    if not in_rivalry_window(ctx.utc):
+        return None
+    week = ctx.idle.week(ctx.now)
+    seen: dict[int, FbGame] = {}
+    for pool in (ctx.games, week.games if week is not None else (), ctx.remembered):
+        for game in pool:
+            if game.rivalry and game.id not in seen:
+                seen[game.id] = game
+    listed = [
+        t.strip().upper()
+        for t in (ctx.config.favourite_team, *getattr(ctx.config, "followed_teams", ()))
+        if t
+    ]
+
+    def place(game: FbGame) -> int | None:
+        found = [i for i, t in enumerate(listed) if game.involves(t)]
+        return min(found) if found else None
+
+    games = sorted(seen.values(), key=lambda g: g.sort_key())
+    mine = sorted(
+        (g for g in games if place(g) is not None), key=lambda g: (place(g), g.sort_key())
+    )
+    rest = [g for g in games if place(g) is None]
+    rows = tuple(
+        BowlRow(g, place(g) is not None, BowlName(g.rivalry, False, True))
+        for g in (*mine, *rest)[:RIVALRY_ROWS]
+    )
     return BowlsView(rows) if rows else None

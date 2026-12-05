@@ -16,7 +16,7 @@ from typing import Any
 from ..demo import DemoStep
 from ..scene import Scene
 from . import events as ev
-from .bowls import bowl_name
+from .bowls import BowlName, bowl_name
 from .college_standings import ConferenceRow
 from .college_views import (
     BowlRow,
@@ -30,6 +30,7 @@ from .college_views import (
 from .director import DETAIL, EVENT
 from .idle_views import PreviewView
 from .models import FbGame, Play
+from .rivalries import rivalry_name
 from .teams import Directory, FootballTeam, use_directory
 from .upset import Upset
 
@@ -63,6 +64,9 @@ _TEAMS = (
     ("TCU", 2628, "TCU", "Horned Frogs", "TCU", (146, 47, 230), (255, 255, 255)),
     ("BYU", 252, "BYU", "Cougars", "BYU", (0, 88, 230), (255, 255, 255)),
     ("ARK", 8, "Arkansas", "Razorbacks", "ARKANSAS", (163, 33, 54), (255, 255, 255)),
+    ("SC", 2579, "South Carolina", "Gamecocks", "S CAROLINA", (210, 60, 80), (255, 255, 255)),
+    ("ARMY", 349, "Army", "Black Knights", "ARMY", (212, 175, 55), (255, 255, 255)),
+    ("NAVY", 2426, "Navy", "Midshipmen", "NAVY", (70, 120, 230), (212, 175, 55)),
 )
 
 DEMO_DIRECTORY = Directory.of(
@@ -339,6 +343,28 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
     schedule = BowlsView((alamo, *others))
     results = BowlsView((live, played, *others[:3]))
 
+    def rival(away, home, state, a, h, day, mine=False):
+        """A rivalry game of the demo's week, named from the real table (``rivalries.py``)."""
+        status = {"post": "STATUS_FINAL", "in": "STATUS_IN_PROGRESS"}
+        short = "Final" if state == "post" else "3:12 - 3rd" if state == "in" else f"12/{day} - TBD"
+        built = _game(
+            away, home, state, a, h, short, 4 if state == "post" else 3 if state == "in" else 0,
+            name=status.get(state, "STATUS_SCHEDULED"),
+            start=datetime(2026, 12, day, 17, 0, tzinfo=UTC),
+        )  # fmt: skip
+        name = rivalry_name(built.away.espn_id, built.home.espn_id)
+        return BowlRow(dataclasses.replace(built, rivalry=name), mine, BowlName(name, False, True))
+
+    rivalries = BowlsView(
+        (
+            rival("SC", "CLEM", "post", 17, 21, 5, mine=True),
+            rival("ALA", "AUB", "in", 24, 20, 5),
+            rival("MICH", "OSU", "in", 10, 13, 5),
+            rival("OU", "TEX", "post", 20, 27, 5),
+            rival("ARMY", "NAVY", "pre", 0, 0, 12),
+        )
+    )
+
     def bowl_preview(headline, kickoff, **extra):
         game = bowl(headline, "UGA", "TEX", 30, city="San Antonio", net="ESPN").game
         name = bowl_name(headline)
@@ -364,6 +390,14 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
         time_known=False,
         day="12/31",
     )
+
+    rivalry_preview = dataclasses.replace(
+        PreviewView(
+            "SC", "CLEM", datetime(2026, 11, 28, 20, 0, tzinfo=UTC), "", "WEEK 13", "6-5", "9-2",
+            None, 8,
+        ),
+        rivalry=rivalry_name(_IDS["SC"], _IDS["CLEM"]),
+    )  # fmt: skip
 
     title_headline = "College Football Playoff National Championship"
     title_preview = bowl_preview(
@@ -407,7 +441,9 @@ def college_demo_steps(now: datetime) -> list[DemoStep]:
         step(Scene("cfb_scores", fb_idle=grid, fb_page=1), "cfb_scores_grid_page2"),
         step(Scene("cfb_bowls", fb_idle=schedule), "cfb_bowls"),
         step(Scene("cfb_bowls", fb_idle=results), "cfb_bowls_played"),
+        step(Scene("cfb_rivalries", fb_idle=rivalries), "cfb_rivalries"),
         step(Scene("cfb_preview", fb_idle=alamo_preview), "cfb_preview_bowl"),
+        step(Scene("cfb_preview", fb_idle=rivalry_preview), "cfb_preview_rivalry"),
         step(Scene("cfb_preview", fb_idle=cfp_preview), "cfb_preview_cfp"),
         step(Scene("cfb_preview", fb_idle=title_preview), "cfb_preview_title"),
         step(Scene("fb_champion", fb_game=title_final, fb_elapsed=0.0), "cfb_champion"),

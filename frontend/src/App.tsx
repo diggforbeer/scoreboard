@@ -72,6 +72,7 @@ const COLLEGE_ROTATION_SCREENS = [
   'cfb_schedule',
   'cfb_scores',
   'cfb_bowls',
+  'cfb_rivalries',
 ] as const
 // One cached thing on the Cache tab (cache_view.py): what it is, how old, and its data.
 interface CacheItem {

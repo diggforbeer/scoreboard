@@ -139,6 +139,10 @@ def draw_fb_preview(r: Renderer, canvas: Any, view: Any, now: datetime) -> None:
     if detail and int(now.timestamp() // DETAIL_SECONDS) % 2:
         # A postseason game's city and network take the bowl's line in turn.
         top, color = r._fit_text(r.fonts.tiny, detail, room), DETAIL_COLOR
+    rivalry = getattr(view, "rivalry", "")
+    if rivalry and not int(now.timestamp() // DETAIL_SECONDS) % 2:
+        # A rivalry game's name leads the top line, in amber, and the week takes its turn (#561).
+        top, color = r._fit_text(r.fonts.tiny, rivalry, room), AMBER
     title = bool(getattr(view, "title", False))
     if title and top and top == view.week:
         # The championship game's name shimmers gold with a small trophy either side (#641).

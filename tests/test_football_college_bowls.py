@@ -31,6 +31,7 @@ from test_football_scenes import H, check_snapshot, renderer
 FBS = _fbs_directory()
 UGA, TEX, ND, OSU, MIA = 61, 251, 87, 194, 2390
 DEC = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+RIVALRY_SAT = datetime(2026, 11, 28, 22, 0, tzinfo=UTC)  # Thanksgiving was the 26th
 CENTRAL = ZoneInfo("America/Chicago")
 AMBER = ci.AMBER
 
@@ -425,3 +426,150 @@ def test_the_cache_tab_lists_the_slate_and_clears_it():
     after = mode._client_factory().session.calls[before:]
     assert any(c[1] and c[1].get("seasontype") == "3" for c in after), "refetched afresh"
     assert mode.snapshot.idle.bowls_cached is not None
+
+
+def test_army_navy_is_named_though_espn_files_it_as_regular_season():
+    """ESPN gives it season type 2, week 16 and no note, so it is named from the two teams."""
+    assert bowl_name("Army-Navy Game").short == "ARMY-NAVY"
+    with use_directory(FBS):
+        game = raw_bowl(away=("ARMY", 349), home=("NAVY", 2426), season_type=2)
+        other = raw_bowl(away=("UGA", UGA), home=("TEX", TEX), season_type=2)
+    assert (game.season_type, game.headline) == (2, "Army-Navy Game")
+    assert other.headline == ""
+    assert not game.in_slot("BOWLS")
+
+
+def test_army_navy_fills_the_bowl_list_as_a_regular_season_game():
+    with use_directory(FBS):
+        game = raw_bowl(away=("ARMY", 349), home=("NAVY", 2426), season_type=2)
+    game = dataclasses.replace(game, id=9, state="pre", start_utc=at(4))
+    view = build_bowls(ctx(week=[game, *slate()]))
+    row = next(r for r in view.rows if r.game.id == 9)
+    assert row.name.short == "ARMY-NAVY"
+
+
+def test_a_rivalry_game_carries_its_name_from_the_table_not_the_feed():
+    """ESPN names neither (empty notes); the table is keyed by ESPN id, college games only."""
+    from scoreboard.football.rivalries import game_rivalry, rivalry_name
+
+    assert rivalry_name(228, 2579) == rivalry_name(2579, 228) == "PALMETTO BOWL"  # CLEM, SC
+    assert rivalry_name(349, 2426) == "ARMY-NAVY"
+    assert rivalry_name(228, 251) == ""  # Clemson, Texas: not rivals
+    assert rivalry_name(None, 228) == ""
+    assert game_rivalry(228, 2579, 3) == ""  # a bowl rematch is not the rivalry game
+    with use_directory(FBS):
+        sc = raw_bowl(away=("SC", 2579), home=("CLEM", 228), season_type=2)
+        bowl = raw_bowl(away=("SC", 2579), home=("CLEM", 228), season_type=3)
+        other = raw_bowl(away=("UGA", UGA), home=("TEX", TEX), season_type=2)
+    assert sc.rivalry == "PALMETTO BOWL"
+    assert bowl.rivalry == other.rivalry == ""
+    nfl = raw_bowl(away=("SC", 2579), home=("CLEM", 228), season_type=2)  # NFL directory
+    assert nfl.rivalry == ""
+
+
+def test_the_rivalry_table_is_well_formed():
+    from scoreboard.football.rivalry_data import RIVALRIES
+
+    assert len(RIVALRIES) > 200
+    assert all(lo < hi and name == name.upper() and name for (lo, hi), name in RIVALRIES.items())
+    assert all(name.isascii() for name in RIVALRIES.values())
+
+
+def rival_game(away, home, gid, *, state="post"):
+    with use_directory(FBS):
+        game = raw_bowl(away=away, home=home, season_type=2)
+    return dataclasses.replace(game, id=gid, state=state, start_utc=at(1))
+
+
+def test_the_rivalry_recap_lists_the_weeks_rivals_the_ranked_lists_first():
+    sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
+    iron = rival_game(("ALA", 333), ("AUB", 2), 12, state="in")
+    plain = rival_game(("UGA", UGA), ("TEX", TEX), 13)
+    view = IDLE_SCREENS["cfb_rivalries"](
+        ctx(week=[iron, plain, sc], favourite="CLEM", now=RIVALRY_SAT)
+    )
+    assert [(r.game.id, r.mine, r.name.short) for r in view.rows] == [
+        (11, True, "PALMETTO BOWL"),
+        (12, False, "IRON BOWL"),
+    ]
+    assert all(r.name.major for r in view.rows)  # named in amber
+    assert not IDLE_SCREENS["cfb_rivalries"](ctx(week=[plain], now=RIVALRY_SAT))
+
+
+def test_the_rivalry_recap_is_registered_in_the_default_rotation_and_draws_in_bounds():
+    assert "cfb_rivalries" in IDLE_SCREENS and "cfb_rivalries" in COLLEGE_SCREENS
+    assert "cfb_rivalries" in VALID_ROTATION_SCREENS
+    assert "cfb_rivalries" in [name for name, _ in DEFAULT_COLLEGE_ROTATION]  # gated by date
+    sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
+    canvas = AsciiCanvas(128, 32)
+    ci.draw_cfb_bowls(renderer(), canvas, BowlsView((ci_row(sc),)), 0)
+    assert not canvas.out_of_bounds
+
+
+def ci_row(game):
+    from scoreboard.football.bowls import BowlName
+    from scoreboard.football.college_views import BowlRow
+
+    return BowlRow(game, True, BowlName(game.rivalry, False, True))
+
+
+def test_the_recap_only_runs_in_rivalry_week_and_army_navy_weekend():
+    from scoreboard.football.rivalries import in_rivalry_window, thanksgiving
+
+    assert thanksgiving(2026).isoformat() == "2026-11-26"
+    sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
+    day = datetime(2026, 11, 25, 15, 0, tzinfo=UTC)
+    assert [in_rivalry_window(day.replace(day=d)) for d in (25, 26, 28, 29, 30)] == [
+        False, True, True, True, True,
+    ]  # fmt: skip
+    assert in_rivalry_window(datetime(2026, 12, 2, 15, tzinfo=UTC))  # the Wednesday after
+    assert not in_rivalry_window(datetime(2026, 12, 3, 15, tzinfo=UTC))
+    assert in_rivalry_window(datetime(2026, 12, 12, 20, tzinfo=UTC))  # Army-Navy Saturday
+    assert not IDLE_SCREENS["cfb_rivalries"](ctx(week=[sc], now=datetime(2026, 12, 8, tzinfo=UTC)))
+
+
+def test_the_recap_orders_the_ranked_lists_games_by_the_lists_rank():
+    iron = rival_game(("ALA", 333), ("AUB", 2), 12)
+    palm = rival_game(("SC", 2579), ("CLEM", 228), 11, state="in")
+    view = IDLE_SCREENS["cfb_rivalries"](
+        ctx(week=[palm, iron], favourite="AUB", followed=("CLEM",), now=RIVALRY_SAT)
+    )
+    # AUB is rank 1 and CLEM rank 2: the Iron Bowl leads although the Palmetto Bowl is live.
+    assert [r.name.short for r in view.rows] == ["IRON BOWL", "PALMETTO BOWL"]
+
+
+def test_finals_the_mode_remembered_stay_on_the_recap_after_the_week_turns():
+    sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
+    snap = IdleContext(0.0, RIVALRY_SAT, [], IdleSnapshot(), fcfg(favourite_team="UGA"), (sc,))
+    assert [r.game.id for r in IDLE_SCREENS["cfb_rivalries"](snap).rows] == [11]
+
+
+def test_a_rivalry_game_s_preview_names_the_rivalry_and_alternates_with_the_week():
+    from test_football_college_preview import NOV20, view_of
+
+    game = dataclasses.replace(
+        rival_game(("SC", 2579), ("CLEM", 228), 21, state="pre"),
+        start_utc=datetime(2026, 11, 28, 20, 0, tzinfo=UTC),
+    )
+    view = view_of(favourite="CLEM", games=[game], now=NOV20, payload=None)
+    assert view.rivalry == "PALMETTO BOWL"
+    plain = view_of(
+        favourite="UGA",
+        games=[
+            dataclasses.replace(
+                rival_game(("UGA", UGA), ("TEX", TEX), 22, state="pre"),
+                start_utc=datetime(2026, 11, 28, 20, 0, tzinfo=UTC),
+            )
+        ],
+        now=NOV20,
+        payload=None,  # the fixture's own schedule would bring Georgia Tech
+    )
+    assert plain.rivalry == ""
+    frames = []
+    for at_ in (0.0, 3.0):  # the two 3-second phases of the top line
+        canvas = AsciiCanvas(128, 32)
+        with use_directory(FBS):
+            renderer().draw_fb_preview(canvas, view, datetime.fromtimestamp(at_, UTC))
+        assert not canvas.out_of_bounds
+        frames.append(canvas.pixels if hasattr(canvas, "pixels") else str(canvas))
+    assert frames[0] != frames[1]

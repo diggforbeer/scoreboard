@@ -43,6 +43,7 @@ from .idle import (
 from .models import FbGame, Play
 from .people import CoreSync, RosterCache, RosterPlayer, merge_core
 from .redzone import RedZoneWatcher
+from .rivalries import in_rivalry_window
 from .scroll import is_moving, scroll_px, scroll_seconds
 from .skew import SkewLog
 from .stats import GameStats
@@ -163,6 +164,8 @@ class FootballMode:
         #: starts at the top of the turn the sports alternate in (epic #470), 0 otherwise.
         self.idle_origin = 0.0
         self._final_since: dict[int, float] = {}
+        #: Finished rivalry games of rivalry week, for the recap (``_remember_rivalries``).
+        self._rivalry_seen: dict[int, FbGame] = {}
         #: The idle screens' data cache (#421): the feed worker's thread owns it.
         self._idle_cache = IdleCache(monotonic)
         #: Scopes the admin page asked to clear, applied on the worker's thread (it owns the cache).
@@ -998,7 +1001,29 @@ class FootballMode:
     ) -> Any:
         from .idle_screens import IdleContext
 
-        return IdleContext(now, self._utc_now(), games, snap.idle, cfg)
+        utc = self._utc_now()
+        return IdleContext(
+            now,
+            utc,
+            games,
+            snap.idle,
+            cfg,
+            remembered=self._remember_rivalries(games, snap, now, utc),
+        )
+
+    def _remember_rivalries(
+        self, games: Sequence[FbGame], snap: FeedSnapshot, now: float, utc: datetime
+    ) -> tuple[FbGame, ...]:
+        """Rivalry finals kept past ESPN's week, which turns on the Tuesday and would take a
+        Saturday's results off the recap (#561). Forgotten when rivalry week is over."""
+        if not in_rivalry_window(utc):
+            self._rivalry_seen.clear()
+            return ()
+        week = snap.idle.week(now)
+        for game in (*games, *(week.games if week is not None else ())):
+            if game.rivalry and game.is_final:
+                self._rivalry_seen[game.id] = game
+        return tuple(self._rivalry_seen.values())
 
     def _idle_scene(
         self, kind: str, games: Sequence[FbGame], snap: FeedSnapshot, now: float
