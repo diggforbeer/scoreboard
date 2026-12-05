@@ -56,6 +56,10 @@ GOAL_BASELINE = 11
 GOAL_TEAM_BASELINE = 19
 
 
+#: An inclusive pixel box: (x0, y0, x1, y1).
+Rect = tuple[int, int, int, int]
+
+
 class Renderer:
     #: Blank columns kept either side of the streak tag where it breaks the rule (#333).
     STREAK_GAP = 2
@@ -166,6 +170,44 @@ class Renderer:
             skip_left=home.width - home_visible,
         )
         return left, right
+
+    # -- what the Grinch can take (the Christmas egg, see display/holiday.py) --------------
+
+    def _both_logos(self, game: Game) -> tuple[Logo, Logo] | None:
+        if self.logos is None:
+            return None
+        away, home = self.logos.get(game.away.abbrev), self.logos.get(game.home.abbrev)
+        return (away, home) if away is not None and home is not None else None
+
+    def logo_rects(self, game: Game) -> tuple[Rect, Rect] | None:
+        """Where the away and home logos land on the panel, as inclusive ``(x0, y0, x1, y1)``
+        pixel boxes, matching ``_draw_logos``; ``None`` in the text layout (no artwork)."""
+        logos = self._both_logos(game)
+        if logos is None:
+            return None
+        away, home = logos
+        away_visible, home_visible, _left, _right = self._logo_span(away, home)
+        away_top = (self.height - away.height) // 2
+        home_top = (self.height - home.height) // 2
+        return (
+            (0, away_top, away_visible - 1, away_top + away.height - 1),
+            (self.width - home_visible, home_top, self.width - 1, home_top + home.height - 1),
+        )
+
+    def score_rects(self, game: Game) -> tuple[Rect, Rect] | None:
+        """Where the logo layout's two scores are drawn (``_draw_game_with_logos``), as inclusive
+        pixel boxes a pixel wider than the digits; ``None`` in the text layout."""
+        logos = self._both_logos(game)
+        if logos is None:
+            return None
+        _, _, left, right = self._logo_span(*logos)
+        quarter = (right - left) // 4
+        rects = []
+        for score, cx in ((game.away.score, left + quarter), (game.home.score, right - quarter)):
+            width = text_width(self.fonts.large, str(score))
+            x = cx - width // 2
+            rects.append((x - 1, 0, x + width, 14))
+        return rects[0], rects[1]
 
     # -- scenes ----------------------------------------------------------
 

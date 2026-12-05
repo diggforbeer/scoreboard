@@ -1,6 +1,7 @@
 """The Easter egg tour (#509): ``scoreboard --eggs [name]``, a hidden way to see them.
 
-The tree screen's quote, squirrel and fire, the Thanksgiving turkey's run (and the roast that
+The tree screen's quote, squirrel and fire, the Grinch stealing the Christmas clock's presents,
+the Thanksgiving turkey's run (and the roast that
 replaces him on the day itself), the blowout flash and April Fools' Admirals are all rare by
 design: the tree ones only exist in December, the turkey in November, April Fools on one day, and
 the blowout needs a five-goal loss. Waiting for one on a
@@ -19,11 +20,22 @@ from typing import NamedTuple
 
 from . import blowout
 from .demo import demo_steps
-from .display.holiday import TREE_EGGS, TURKEY_RUN_SECONDS, nth_weekday
+from .display.holiday import TREE_EGGS, TURKEY_RUN_SECONDS, grinch_seconds, nth_weekday
 from .scene import Scene
 
 #: The tour's items, in order.
-NAMES = ("quote", "squirrel", "fire", "blowout", "april_fools", "turkey", "roast")
+NAMES = (
+    "quote",
+    "squirrel",
+    "fire",
+    "blowout",
+    "april_fools",
+    "turkey",
+    "roast",
+    "grinch",
+    "grinch_logo",
+    "grinch_score",
+)
 #: A calm moment of the plain screen before and after each, so the start and end are seen.
 PAUSE_SECONDS = 2.0
 #: Where the tree screen's date is held, so its countdown shows whatever the real date is.
@@ -38,6 +50,9 @@ def roast_day() -> tuple[int, int]:
     day = nth_weekday(datetime.now(UTC).year, 11, 3, 4)
     return day.month, day.day
 
+
+#: The panel the tour plays on: the board's own two chained 64x32 panels.
+PANEL_WIDTH = 128
 
 #: How long each April Fools screen is shown relabelled.
 PRANK_SECONDS = 4.0
@@ -54,6 +69,9 @@ class Phase(NamedTuple):
     prank: bool = False
     #: (month, day) to hold the clock at for this phase; default ``TOUR_DAY``.
     day: tuple[int, int] | None = None
+    #: A holiday (by name) to draw its decorations for, as the demo does: the tour has no
+    #: Holiday Cheer settings to switch one on.
+    holiday: str | None = None
 
 
 def _demo_scene(name: str) -> Scene:
@@ -86,6 +104,23 @@ def plan(name: str) -> list[Phase]:
             Phase(screen, PAUSE_SECONDS, day=THANKSGIVING_DAY),
             Phase(screen, TURKEY_RUN_SECONDS, egg="turkey", day=THANKSGIVING_DAY),
             Phase(screen, PAUSE_SECONDS, day=THANKSGIVING_DAY),
+        ]
+    if name == "grinch":
+        clock = Scene("clock")
+        return [
+            Phase(clock, PAUSE_SECONDS, holiday="christmas"),
+            Phase(clock, grinch_seconds(PANEL_WIDTH), egg="grinch", holiday="christmas"),
+            Phase(clock, PAUSE_SECONDS, holiday="christmas"),
+        ]
+    if name in ("grinch_logo", "grinch_score"):
+        # A logo on a countdown, or a held final's score (the tour's board needs its logos).
+        scene = _demo_scene("countdown" if name == "grinch_logo" else "game_final")
+        # Either side's logo can be the one he takes: allow for the farther walk.
+        length = max(grinch_seconds(PANEL_WIDTH, (x - 6.0,)) for x in (16, 64, 112))
+        return [
+            Phase(scene, PAUSE_SECONDS, holiday="christmas"),
+            Phase(scene, length, egg=name, holiday="christmas"),
+            Phase(scene, PAUSE_SECONDS, holiday="christmas"),
         ]
     if name == "roast":
         screen = Scene("thanksgiving")

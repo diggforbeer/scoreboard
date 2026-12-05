@@ -720,8 +720,35 @@ SNOWFLAKES = (_snowflakes(9, 1), _snowflakes(9, 2))
 SNOW_BAND = 30
 
 
+def _present_stacks(width: int, height: int) -> list[list[tuple[str, dict[str, RGB], int, int]]]:
+    """The two corner stacks, left then right, each as (sprite name, palette, x, y) in draw order:
+    two big presents side by side, then a small one perched on the first."""
+    red, green, blue = PRESENT_COLOURS
+    y = height - len(BIG_PRESENT)
+    step = len(BIG_PRESENT[0]) + 1
+    stacks = []
+    for x, first, second, small in (
+        (CORNER_INSET, green, blue, red),
+        (width - CORNER_INSET - 2 * step + 1, red, green, blue),
+    ):
+        stacks.append(
+            [
+                ("big", dict(first), x, y),
+                ("big", dict(second), x + step, y),
+                ("small", dict(small), x + 1, y - len(SMALL_PRESENT)),
+            ]
+        )
+    return stacks
+
+
 def _draw_presents_and_snow(
-    canvas: Any, now: float, width: int, height: int, day: date | None = None, favourite: str = ""
+    canvas: Any,
+    now: float,
+    width: int,
+    height: int,
+    day: date | None = None,
+    favourite: str = "",
+    grinch_age: float | None = None,
 ) -> None:
     for band, flakes in enumerate(SNOWFLAKES):
         left = 1 if band == 0 else width - SNOW_BAND - 1
@@ -731,19 +758,204 @@ def _draw_presents_and_snow(
             x = min(max(left + column + sway, left), left + SNOW_BAND - 1)
             canvas.SetPixel(x, y, *SNOW)
     # Presents on top of the snow: two side by side in each corner, a
-    # small one perched on the first.
-    red, green, blue = PRESENT_COLOURS
-    y = height - len(BIG_PRESENT)
-    step = len(BIG_PRESENT[0]) + 1
-    for x, first, second, small in (
-        (CORNER_INSET, green, blue, red),
-        (width - CORNER_INSET - 2 * step + 1, red, green, blue),
-    ):
-        draw_sprite(canvas, BIG_PRESENT, dict(first), x, y, width, height)
-        draw_sprite(canvas, BIG_PRESENT, dict(second), x + step, y, width, height)
-        draw_sprite(
-            canvas, SMALL_PRESENT, dict(small), x + 1, y - len(SMALL_PRESENT), width, height
-        )
+    # small one perched on the first. The Grinch's heist (below) takes them.
+    gone = grinch_stolen(grinch_age, width) if grinch_age is not None else 0
+    order = _heist_order(width)
+    for stack in _present_stacks(width, height):
+        for number, (kind, palette, x, y) in enumerate(stack):
+            if order.index((stack[0][2], number)) >= gone:
+                rows = SMALL_PRESENT if kind == "small" else BIG_PRESENT
+                draw_sprite(canvas, rows, palette, x, y, width, height)
+    if grinch_age is not None:
+        draw_grinch(canvas, grinch_age, width, height)
+
+
+# -- The Grinch (an Easter egg on the Christmas clock) -----------------------------
+#
+# Rare, like the tree eggs (#509): the Grinch sneaks along the bottom of the clock screen, takes
+# the presents from each corner into his sack, and slinks off. Paced by ``GRINCH_GAP_FACTOR`` from
+# the Holiday Cheer ``flyby_frequency`` gap range, started the first time the clock is drawn once
+# it is due (``ScoreboardApp._grinch_egg``). Everything here is a pure function of the run's age.
+# Deliberately kept out of README.md, screens.md, demo mode and the rendered snapshots (owner's
+# call, like the other eggs): ``test_holiday.py`` pins that.
+
+#: He plays this many times less often than the fly-bys at the same setting.
+GRINCH_GAP_FACTOR = 3
+GRINCH_SPEED = 16.0
+#: Longest slice of one frame counted toward the run, so a run cut short by the screen changing
+#: waits for the clock to come back and carries on, rather than ending unseen.
+GRINCH_MAX_STEP = 1.0
+#: Pause at each stack while he fills his sack, and the beat between taking presents.
+GRINCH_GRAB_SECONDS = 1.8
+GRINCH_PICK_SECONDS = 0.45
+#: The corners stay bare this long after he has gone, so the theft is seen.
+GRINCH_BARE_SECONDS = 2.5
+
+GRINCH_GREEN = (110, 190, 40)
+GRINCH_FUR = (70, 140, 30)
+GRINCH_EYE = (255, 220, 0)
+# Side view facing left. 'H' hat, 'W' fur trim and pompom, 'G' face, 'g' shaded fur, 'Y' eye,
+# 'K' pupil / mouth / belt / boots, 'R' coat. Two frames that differ only in the legs. The sack
+# is drawn separately (it grows) over columns 9-12.
+_GRINCH_TOP = (
+    ".........WW..",
+    "......HHHH...",
+    "....HHHHHHH..",
+    "...WWWWWWWW..",
+    "...GGGGGGGG..",
+    "..GYKGGYKGG..",
+    "..GGGGGGGGG..",
+    "..GKGGGGKGG..",
+    "...GKKKKKG...",
+    "...WWWWWWW...",
+    "..RRRRRRRRR..",
+    "..RRWRRRRRR..",
+    "..RRRRRRRRR..",
+    "..KKKKKKKKK..",
+)
+GRINCH_FRAMES = (
+    (*_GRINCH_TOP, "...gg..gg....", "..KKK..KKK..."),
+    (*_GRINCH_TOP, "....gggg.....", "...KKKKKK...."),
+)
+GRINCH_WIDTH = len(GRINCH_FRAMES[0][0])
+GRINCH_HEIGHT = len(GRINCH_FRAMES[0])
+GRINCH_PALETTE = {
+    "H": SANTA_RED,
+    "W": SANTA_WHITE,
+    "G": GRINCH_GREEN,
+    "g": GRINCH_FUR,
+    "Y": GRINCH_EYE,
+    "K": SANTA_DARK,
+    "R": SANTA_RED,
+}
+_GRINCH_SACK_COLUMN = 9
+_GRINCH_SACK_WIDTH = 4
+
+
+def _heist_order(width: int) -> list[tuple[int, int]]:
+    """(stack's x, present number) in the order he takes them: the right stack, then the left,
+    each small present first (it sits on top), then the two big ones."""
+    left, right = (stack[0][2] for stack in _present_stacks(width, 32))
+    return [(x, n) for x in (right, left) for n in (2, 0, 1)]
+
+
+def _heist_stops(width: int) -> tuple[float, float]:
+    """Where his sprite's left edge is while he fills the sack at each stack: left of the right
+    stack with his sack against it, then right of the left stack, facing it."""
+    left, right = (stack[0][2] for stack in _present_stacks(width, 32))
+    stack_width = len(BIG_PRESENT[0]) * 2 + 1
+    return right - GRINCH_WIDTH + _GRINCH_SACK_WIDTH, left + stack_width - 2
+
+
+def _heist_timeline(
+    width: int, stops: tuple[float, ...] | None = None
+) -> list[tuple[float, float, float, float]]:
+    """His walk as legs of (start time, end time, start x, end x); he stands still when the two x
+    are equal. Entering from the right, a pause at each of ``stops`` (the presents' two stacks by
+    default, or the one thing he takes off the scoreboard), then out to the left."""
+    legs = []
+    t = 0.0
+    x = float(width + 2)
+    for target in stops if stops is not None else _heist_stops(width):
+        walk = (x - target) / GRINCH_SPEED
+        legs.append((t, t + walk, x, target))
+        t += walk
+        legs.append((t, t + GRINCH_GRAB_SECONDS, target, target))
+        t += GRINCH_GRAB_SECONDS
+        x = target
+    out = -GRINCH_WIDTH - 2
+    walk = (x - out) / GRINCH_SPEED
+    legs.append((t, t + walk, x, float(out)))
+    return legs
+
+
+def grinch_seconds(width: int, stops: tuple[float, ...] | None = None) -> float:
+    """Seconds a run lasts on a panel ``width`` wide: his walk, then a beat with bare corners."""
+    return _heist_timeline(width, stops)[-1][1] + GRINCH_BARE_SECONDS
+
+
+def grinch_position(age: float, width: int, stops: tuple[float, ...] | None = None) -> float | None:
+    """The sprite's left edge at ``age`` seconds, or ``None`` before he comes / once he is gone."""
+    for start, end, x0, x1 in _heist_timeline(width, stops):
+        if start <= age < end:
+            return x0 + (x1 - x0) * (age - start) / (end - start)
+    return None
+
+
+def grinch_stolen(age: float | None, width: int) -> int:
+    """How many of the six presents are in his sack at ``age``; the corners stay bare until the
+    run ends (``grinch_seconds``)."""
+    if age is None or age < 0:
+        return 0
+    # The two standing legs are the grabs: one present at once, then one every beat.
+    grabs = [leg for leg in _heist_timeline(width) if leg[2] == leg[3]]
+    return sum(
+        min(3, int((age - start) / GRINCH_PICK_SECONDS) + 1) for start, *_ in grabs if age >= start
+    )
+
+
+def grinch_moving(age: float, width: int, stops: tuple[float, ...] | None = None) -> bool:
+    """True while he is on the panel (the fast loop); the bare beat after is the slow one."""
+    return grinch_position(age, width, stops) is not None
+
+
+#: `scoreboard --eggs` names -> what the Grinch goes after (see `_grinch_scene_kind` in app.py).
+GRINCH_EGG_KINDS = {"grinch": "presents", "grinch_logo": "logo", "grinch_score": "score"}
+#: A thing taken off the scoreboard vanishes this long after he reaches it, as his hand closes.
+THEFT_DELAY_SECONDS = 0.5
+#: How full his sack looks once he has the logo or the score.
+THEFT_LOOT = 3
+
+
+def grinch_has_taken(age: float | None, width: int, stops: tuple[float, ...]) -> bool:
+    """Whether the logo / score he came for is in his sack at ``age`` (and stays gone until the
+    run ends): he has reached it and closed his hand."""
+    if age is None or age < 0:
+        return False
+    start = _heist_timeline(width, stops)[1][0]
+    return age >= start + THEFT_DELAY_SECONDS
+
+
+def draw_grinch(
+    canvas: Any,
+    age: float,
+    width: int,
+    height: int,
+    stops: tuple[float, ...] | None = None,
+    loot: int | None = None,
+) -> None:
+    """The Grinch at ``age``, sack bulging with whatever he has taken so far.
+
+    ``stops`` and ``loot`` are for a theft off the scoreboard (the stops he pauses at, and how many
+    presents' worth fills the sack); by default he is robbing the clock's present stacks."""
+    x = grinch_position(age, width, stops)
+    if x is None:
+        return
+    left = round(x)
+    top = height - GRINCH_HEIGHT
+    # Walking: the legs swap as he goes; standing at a stack he shifts weight slowly.
+    moving = any(s <= age < e and a != b for s, e, a, b in _heist_timeline(width, stops))
+    frame = GRINCH_FRAMES[int(age / (0.25 if moving else 0.6)) % len(GRINCH_FRAMES)]
+    stolen = grinch_stolen(age, width) if loot is None else loot
+    # Sack behind his back (right of him, since he faces left): taller and fuller with each present.
+    sack_rows = 3 + stolen
+    boxes = [PRESENT_COLOURS[i % 3][0][1] for i in range(stolen)] if loot is None else []
+    for row in range(sack_rows):
+        y = top + GRINCH_HEIGHT - 2 - row
+        inset = 1 if row == sack_rows - 1 else 0
+        for col in range(_GRINCH_SACK_WIDTH):
+            if inset and col in (0, _GRINCH_SACK_WIDTH - 1):
+                continue
+            px = left + _GRINCH_SACK_COLUMN + col
+            if 0 <= px < width and 0 <= y < height:
+                canvas.SetPixel(px, y, *SACK)
+    # Gift corners poking out of the top of the sack.
+    for i, colour in enumerate(boxes[-2:]):
+        px = left + _GRINCH_SACK_COLUMN + 1 + i
+        y = top + GRINCH_HEIGHT - 2 - sack_rows
+        if 0 <= px < width and 0 <= y < height:
+            canvas.SetPixel(px, y, *colour)
+    draw_sprite(canvas, frame, GRINCH_PALETTE, left, top, width, height)
 
 
 # -- New Year's (#241) ---------------------------------------------------------
@@ -2015,8 +2227,11 @@ class HolidayOverlay:
         max_gap_seconds: float,
         day: date | None = None,
         favourite: str = "",
+        grinch_age: float | None = None,
     ) -> bool:
         """Decorate ``canvas``; returns True while something is moving.
+
+        ``grinch_age`` is the Christmas clock egg's run (seconds in), when one is playing.
 
         ``day`` is the board's local date, for decorations that depend on it
         (Groundhog Day's shadow, #247); None draws them as if in year 0.
@@ -2032,11 +2247,17 @@ class HolidayOverlay:
             return False
         if scene_kind in NO_OVERLAY_SCENES:
             return False
+        grinch_moving_now = False
         if scene_kind in CORNER_SCENES:
-            holiday.corners(canvas, now, width, height, day, favourite)
-        return self._draw_flyby(
+            if grinch_age is not None and holiday.name == "christmas":
+                _draw_presents_and_snow(canvas, now, width, height, day, favourite, grinch_age)
+                grinch_moving_now = grinch_moving(grinch_age, width)
+            else:
+                holiday.corners(canvas, now, width, height, day, favourite)
+        moving = self._draw_flyby(
             canvas, holiday.flyby, now, width, height, min_gap_seconds, max_gap_seconds, day
         )
+        return moving or grinch_moving_now
 
     def _draw_flyby(
         self,
