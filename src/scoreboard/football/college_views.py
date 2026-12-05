@@ -13,6 +13,7 @@ from ..config import CFP_FIELD_DEFAULT
 from .bowls import ARMY_NAVY_HEADLINE, BowlName, bowl_name
 from .college_rankings import POLL_AP, POLL_CFP, POLL_NAMES
 from .college_standings import ConferenceRow, short_conference
+from .rivalries import in_rivalry_window
 
 if TYPE_CHECKING:
     from .idle_screens import IdleContext
@@ -254,26 +255,36 @@ def build_bowls(ctx: IdleContext) -> BowlsView | None:
 
 
 def build_rivalries(ctx: IdleContext) -> BowlsView | None:
-    """The week's rivalry games as the bowl schedule's table (#651): today's slate and the week's
-    games whose pair is in ``rivalries.RIVALRIES``, the ranked list's own first, then live, upcoming
-    and finished (a result stays in until ESPN's week turns, which is the point of the screen).
-    Each row is named for its rivalry, in amber. ``None`` (skip, never blank) with none."""
+    """The rivalry games of rivalry week as the bowl schedule's table (#651): today's slate, the
+    week's games and the finals the mode remembered, whose pair is in ``rivalries.RIVALRIES``.
+    The ranked list's own games lead, in the list's order, then live, upcoming and finished; each
+    row is named for its rivalry, in amber. Only in rivalry week and Army-Navy's weekend
+    (``in_rivalry_window``); ``None`` (skip, never blank) outside it or with none."""
+    if not in_rivalry_window(ctx.utc):
+        return None
     week = ctx.idle.week(ctx.now)
     seen: dict[int, FbGame] = {}
-    for pool in (ctx.games, week.games if week is not None else ()):
+    for pool in (ctx.games, week.games if week is not None else (), ctx.remembered):
         for game in pool:
             if game.rivalry and game.id not in seen:
                 seen[game.id] = game
-    team_list = {
+    listed = [
         t.strip().upper()
         for t in (ctx.config.favourite_team, *getattr(ctx.config, "followed_teams", ()))
         if t
-    }
+    ]
+
+    def place(game: FbGame) -> int | None:
+        found = [i for i, t in enumerate(listed) if game.involves(t)]
+        return min(found) if found else None
+
     games = sorted(seen.values(), key=lambda g: g.sort_key())
-    mine = [g for g in games if any(g.involves(t) for t in team_list)]
-    rest = [g for g in games if g not in mine]
+    mine = sorted(
+        (g for g in games if place(g) is not None), key=lambda g: (place(g), g.sort_key())
+    )
+    rest = [g for g in games if place(g) is None]
     rows = tuple(
-        BowlRow(g, g in mine, BowlName(g.rivalry, False, True))
+        BowlRow(g, place(g) is not None, BowlName(g.rivalry, False, True))
         for g in (*mine, *rest)[:RIVALRY_ROWS]
     )
     return BowlsView(rows) if rows else None

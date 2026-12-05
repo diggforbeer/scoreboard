@@ -9,7 +9,13 @@ Pure; the game itself is never changed by it.
 
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
 from .rivalry_data import RIVALRIES
+
+#: The league's own zone, as the night slots use: a Saturday night game is still Saturday.
+LEAGUE_ZONE = ZoneInfo("America/New_York")
 
 #: ``FbGame.season_type`` of the regular season: a bowl rematch of two rivals is not "the rivalry".
 REGULAR_SEASON = 2
@@ -26,3 +32,25 @@ def rivalry_name(away_id: int | None, home_id: int | None) -> str:
 def game_rivalry(away_id: int | None, home_id: int | None, season_type: int | None) -> str:
     """:func:`rivalry_name`, for a regular-season game only."""
     return rivalry_name(away_id, home_id) if season_type == REGULAR_SEASON else ""
+
+
+def thanksgiving(year: int) -> date:
+    """The 4th Thursday of November."""
+    first = date(year, 11, 1)
+    return first + timedelta(days=(3 - first.weekday()) % 7 + 21)
+
+
+#: Days after US Thanksgiving the recap is up: rivalry Saturday (+2) and its results through the
+#: Wednesday, then Army-Navy's weekend, which is +16 days in every year of the last several
+#: (2023-2025; the Saturday after the conference title games).
+RIVALRY_WINDOWS = ((0, 6), (15, 17))
+
+
+def in_rivalry_window(moment: datetime) -> bool:
+    """Whether ``moment`` falls in rivalry week or Army-Navy's weekend (league time)."""
+    day = moment.astimezone(LEAGUE_ZONE).date()
+    offset = (day - thanksgiving(day.year)).days
+    return any(lo <= offset <= hi for lo, hi in RIVALRY_WINDOWS)
+
+
+__all__ = ["game_rivalry", "in_rivalry_window", "rivalry_name", "thanksgiving"]

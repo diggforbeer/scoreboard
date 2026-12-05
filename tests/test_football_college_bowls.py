@@ -31,6 +31,7 @@ from test_football_scenes import H, check_snapshot, renderer
 FBS = _fbs_directory()
 UGA, TEX, ND, OSU, MIA = 61, 251, 87, 194, 2390
 DEC = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+RIVALRY_SAT = datetime(2026, 11, 28, 22, 0, tzinfo=UTC)  # Thanksgiving was the 26th
 CENTRAL = ZoneInfo("America/Chicago")
 AMBER = ci.AMBER
 
@@ -484,19 +485,21 @@ def test_the_rivalry_recap_lists_the_weeks_rivals_the_ranked_lists_first():
     sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
     iron = rival_game(("ALA", 333), ("AUB", 2), 12, state="in")
     plain = rival_game(("UGA", UGA), ("TEX", TEX), 13)
-    view = IDLE_SCREENS["cfb_rivalries"](ctx(week=[iron, plain, sc], favourite="CLEM"))
+    view = IDLE_SCREENS["cfb_rivalries"](
+        ctx(week=[iron, plain, sc], favourite="CLEM", now=RIVALRY_SAT)
+    )
     assert [(r.game.id, r.mine, r.name.short) for r in view.rows] == [
         (11, True, "PALMETTO BOWL"),
         (12, False, "IRON BOWL"),
     ]
     assert all(r.name.major for r in view.rows)  # named in amber
-    assert not IDLE_SCREENS["cfb_rivalries"](ctx(week=[plain]))
+    assert not IDLE_SCREENS["cfb_rivalries"](ctx(week=[plain], now=RIVALRY_SAT))
 
 
-def test_the_rivalry_recap_is_registered_opt_in_and_draws_in_bounds():
+def test_the_rivalry_recap_is_registered_in_the_default_rotation_and_draws_in_bounds():
     assert "cfb_rivalries" in IDLE_SCREENS and "cfb_rivalries" in COLLEGE_SCREENS
     assert "cfb_rivalries" in VALID_ROTATION_SCREENS
-    assert "cfb_rivalries" not in [name for name, _ in DEFAULT_COLLEGE_ROTATION]
+    assert "cfb_rivalries" in [name for name, _ in DEFAULT_COLLEGE_ROTATION]  # gated by date
     sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
     canvas = AsciiCanvas(128, 32)
     ci.draw_cfb_bowls(renderer(), canvas, BowlsView((ci_row(sc),)), 0)
@@ -508,3 +511,34 @@ def ci_row(game):
     from scoreboard.football.college_views import BowlRow
 
     return BowlRow(game, True, BowlName(game.rivalry, False, True))
+
+
+def test_the_recap_only_runs_in_rivalry_week_and_army_navy_weekend():
+    from scoreboard.football.rivalries import in_rivalry_window, thanksgiving
+
+    assert thanksgiving(2026).isoformat() == "2026-11-26"
+    sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
+    day = datetime(2026, 11, 25, 15, 0, tzinfo=UTC)
+    assert [in_rivalry_window(day.replace(day=d)) for d in (25, 26, 28, 29, 30)] == [
+        False, True, True, True, True,
+    ]  # fmt: skip
+    assert in_rivalry_window(datetime(2026, 12, 2, 15, tzinfo=UTC))  # the Wednesday after
+    assert not in_rivalry_window(datetime(2026, 12, 3, 15, tzinfo=UTC))
+    assert in_rivalry_window(datetime(2026, 12, 12, 20, tzinfo=UTC))  # Army-Navy Saturday
+    assert not IDLE_SCREENS["cfb_rivalries"](ctx(week=[sc], now=datetime(2026, 12, 8, tzinfo=UTC)))
+
+
+def test_the_recap_orders_the_ranked_lists_games_by_the_lists_rank():
+    iron = rival_game(("ALA", 333), ("AUB", 2), 12)
+    palm = rival_game(("SC", 2579), ("CLEM", 228), 11, state="in")
+    view = IDLE_SCREENS["cfb_rivalries"](
+        ctx(week=[palm, iron], favourite="AUB", followed=("CLEM",), now=RIVALRY_SAT)
+    )
+    # AUB is rank 1 and CLEM rank 2: the Iron Bowl leads although the Palmetto Bowl is live.
+    assert [r.name.short for r in view.rows] == ["IRON BOWL", "PALMETTO BOWL"]
+
+
+def test_finals_the_mode_remembered_stay_on_the_recap_after_the_week_turns():
+    sc = rival_game(("SC", 2579), ("CLEM", 228), 11)
+    snap = IdleContext(0.0, RIVALRY_SAT, [], IdleSnapshot(), fcfg(favourite_team="UGA"), (sc,))
+    assert [r.game.id for r in IDLE_SCREENS["cfb_rivalries"](snap).rows] == [11]

@@ -58,6 +58,8 @@ class IdleContext:
     games: Sequence[FbGame]
     idle: IdleSnapshot
     config: FootballConfig
+    #: Finished games the mode has kept past ESPN's week (the rivalry recap, #651).
+    remembered: Sequence[FbGame] = ()
 
 
 #: screen name -> ``should_show``. ``clock`` is not here: it is drawn by the app itself.

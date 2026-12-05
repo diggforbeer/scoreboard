@@ -92,8 +92,9 @@ def test_the_default_college_rotation_is_the_next_game_first_and_ends_on_the_clo
     names = [s for s, _ in DEFAULT_COLLEGE_ROTATION]
     assert names[0] == "cfb_preview" and names[-1] == "clock"
     assert set(names) <= set(COLLEGE_SCREENS) | {"clock"}
-    assert not {"cfb_cfp", "cfb_scores", "cfb_rivalries"} & set(names), "the opt-in ones"
+    assert not {"cfb_cfp", "cfb_scores"} & set(names), "the opt-in ones"
     assert "cfb_bowls" in names, "skipped by itself outside bowl season"
+    assert "cfb_rivalries" in names, "skipped by itself outside rivalry week"
     assert DEFAULT_FOOTBALL_ROTATION[0][0] == "fb_preview", "the NFL's is unchanged"
 
 

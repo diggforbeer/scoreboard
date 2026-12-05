@@ -401,9 +401,9 @@ DEFAULT_FOOTBALL_ROTATION: tuple[tuple[str, float], ...] = (
 )
 #: What college's part of the idle rotation is when ``[[rotation]]`` is absent or empty (#579): the
 #: next game, the AP Top 25, the conference table, the week's games, the schedule, the bowl
-#: schedule (skipped outside bowl season), the clock. The CFP rankings and the scores grid are
-#: opt-in, like the other grids. A name whose screen is not built yet is skipped, so each screen
-#: joins the default by arriving.
+#: schedule (skipped outside bowl season), the rivalry games (rivalry week and Army-Navy's weekend
+#: only), the clock. The CFP rankings and the scores grid are opt-in, like the other grids. A name
+#: whose screen is not built yet is skipped, so each screen joins the default by arriving.
 DEFAULT_COLLEGE_ROTATION: tuple[tuple[str, float], ...] = (
     ("cfb_preview", 8.0),
     ("cfb_ap", 8.0),
@@ -411,6 +411,7 @@ DEFAULT_COLLEGE_ROTATION: tuple[tuple[str, float], ...] = (
     ("cfb_week", 10.0),
     ("cfb_schedule", 8.0),
     ("cfb_bowls", 8.0),
+    ("cfb_rivalries", 8.0),
     ("clock", 6.0),
 )
 
