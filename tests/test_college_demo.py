@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 
-from scoreboard.app import Scene
+import pytest
+
+from scoreboard.app import DEMO_SCENE_SECONDS, Scene
 from scoreboard.demo import DemoStep
 from scoreboard.football import teams as nfl
 from scoreboard.football.college_demo import _POLL, DEMO_DIRECTORY, college_demo_steps
@@ -58,6 +61,7 @@ def test_a_college_step_is_drawn_with_the_college_logos_in_the_demo_directory(fa
         seen["directory"] = nfl.active_directory()
 
     app._draw_scene = spy
+    app._demo_drawing = True  # as both demo loops set it
     app._demo_college = True
     app.draw_scene(Scene("fb_scores"))
     assert seen["logos"] is college_set and seen["directory"] is DEMO_DIRECTORY
@@ -113,3 +117,70 @@ def test_the_admin_demo_shows_the_top_teams_sport_and_pins_it(fake_backend, game
     app.set_demo_mode(False)
     app.draw()
     assert app.current_mode() == app._desired_sport()
+
+
+def test_the_nfl_demo_steps_draw_while_college_is_the_running_sport(fake_backend, games):
+    # Seen on a board ranking Clemson first: the demo's NFL steps (WSH at NYG) were drawn in the
+    # live college directory, which has no WSH, and the service died with UnknownTeamError.
+    from scoreboard.config import TeamEntry
+
+    app, _ = demo_app(fake_backend, games)
+    app.settings.teams = [TeamEntry("college", "CLEM")]
+    app.set_demo_mode(True)
+    steps = football_demo_steps(app.clock())
+    assert any(not s.college for s in steps)
+    for _ in range(len(steps)):
+        app.draw()  # every step, NFL and college, against the real renderer
+        app._demo_next_step_at = 0.0
+    assert app.current_mode() == "college"
+
+
+@pytest.mark.parametrize(
+    ("first", "mode"),
+    [
+        (("football", "TEN"), "football"),
+        (("college", "CLEM"), "college"),
+        (("hockey", "NSH"), "hockey"),
+    ],
+)
+def test_the_admin_demo_plays_every_step_of_the_top_teams_sport(
+    tmp_path, fake_backend, games, first, mode
+):
+    """The path a board takes: the config file is edited (the admin page saves it), the app
+    reloads it, then Start demo. Every step of the sport's demo must draw, through the real
+    renderer, with the live team tables in play (a crash restarts the service, which looks like
+    the demo having fallen back to hockey)."""
+    from scoreboard.app import ScoreboardApp
+    from scoreboard.config import Settings
+    from test_app import DEMO_NOW, FakeClient, FakeClockSource, RecordingHorn
+
+    nsh = '[[teams]]\nsport = "hockey"\nteam = "NSH"\n'
+    path = tmp_path / "scoreboard.toml"
+    path.write_text(nsh)
+    src = FakeClockSource()
+    app = ScoreboardApp(
+        Settings.from_toml(path),
+        client=FakeClient(games),
+        backend=fake_backend,
+        clock=lambda: DEMO_NOW,
+        monotonic=src.monotonic,
+        sleep=src.sleep,
+        horn=RecordingHorn(),
+    )
+    path.write_text(f'[[teams]]\nsport = "{first[0]}"\nteam = "{first[1]}"\n' + nsh)
+    os.utime(path, (src.monotonic() + 100,) * 2)
+    app.reload_config_if_changed()
+    app.tick()
+
+    drawn = []
+    original = app.draw_scene
+    app.draw_scene = lambda scene: (drawn.append((app.current_mode(), scene.kind)), original(scene))
+    app.set_demo_mode(True)
+    app.draw()  # the first frame switches to the top team's sport
+    for _ in range(len(app._demo_step_list()) + 2):
+        app.tick()
+        app.draw()
+        src.sleep(DEMO_SCENE_SECONDS)
+    assert {m for m, _ in drawn} == {mode}
+    kinds = {k for _, k in drawn}
+    assert any(k.startswith("fb_") for k in kinds) == (mode != "hockey")

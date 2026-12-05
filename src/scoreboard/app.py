@@ -4101,6 +4101,7 @@ class ScoreboardApp:
                 # The demo shows the screens of the top-ranked team's sport, not of whichever
                 # sport a live game happened to put on screen.
                 top = self._initial_sport(self.settings)
+                log.info("Demo started: showing %s (screen was %s)", top, self._sport)
                 if top != self._sport:
                     self._switch_sport(top, force_clean=True)
             self._draw_demo_step()
@@ -4178,8 +4179,13 @@ class ScoreboardApp:
         college logo set (#541) in place of the football one, which holds the NFL's crests under
         abbreviations (``CIN``) the FBS reuses; a college team with no crest file falls back to
         the text layout, as any team does."""
-        if self._demo_college:
-            self._draw_demo_college(scene)
+        if self._demo_drawing:
+            # A demo step names its own league: the demo FBS directory for a college step, the NFL's
+            # for the rest, never the live college table (it has no WSH, the demo's NFL team).
+            if self._demo_college:
+                self._draw_demo_college(scene)
+            else:
+                self._draw_scene(scene)
             return
         sport = self._sport
         if scene.kind == "fb_countdown" and self._peek_moment is not None:
