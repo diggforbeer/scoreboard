@@ -22,7 +22,8 @@ from typing import Any
 
 from .bowls import ARMY_NAVY_HEADLINE, bowl_name, is_army_navy
 from .playtext import PlayText, parse_text
-from .teams import COLLEGE_SLOTS, in_night_slot, team_by_id
+from .rivalries import game_rivalry
+from .teams import COLLEGE_SLOTS, active_directory, in_night_slot, team_by_id
 
 #: ``status.type.state`` values the feed uses; anything else is kept as sent.
 PRE, IN, POST = "pre", "in", "post"
@@ -306,6 +307,9 @@ class FbGame:
     #: ``TBD``); empty otherwise. The regular season's notes are scheduling remarks (``FLEX: ...``),
     #: not names, so they are not read.
     headline: str = ""
+    #: The rivalry's panel name (``PALMETTO BOWL``, ``RIVALRY``) for a regular-season college game
+    #: between two teams of ``rivalries.RIVALRIES``; empty otherwise (``football/rivalries.py``).
+    rivalry: str = ""
     #: ``Arlington``, from the venue's address; empty when the feed gives none (a bowl's host is
     #: often unset until the matchup is made).
     venue_city: str = ""
@@ -360,6 +364,11 @@ class FbGame:
             ),
             leaders=_leaders(comp) if _str(stype.get("state")) == POST else (),
             headline=headline,
+            rivalry=(
+                game_rivalry(away.espn_id, home.espn_id, season_type)
+                if active_directory().league == "college-football"
+                else ""
+            ),
             venue_city=_str(_dict(_dict(comp.get("venue")).get("address")).get("city")),
             time_valid=comp.get("timeValid") is not False,
         )

@@ -445,3 +445,30 @@ def test_army_navy_fills_the_bowl_list_as_a_regular_season_game():
     view = build_bowls(ctx(week=[game, *slate()]))
     row = next(r for r in view.rows if r.game.id == 9)
     assert row.name.short == "ARMY-NAVY"
+
+
+def test_a_rivalry_game_carries_its_name_from_the_table_not_the_feed():
+    """ESPN names neither (empty notes); the table is keyed by ESPN id, college games only."""
+    from scoreboard.football.rivalries import game_rivalry, rivalry_name
+
+    assert rivalry_name(228, 2579) == rivalry_name(2579, 228) == "PALMETTO BOWL"  # CLEM, SC
+    assert rivalry_name(349, 2426) == "ARMY-NAVY"
+    assert rivalry_name(228, 251) == ""  # Clemson, Texas: not rivals
+    assert rivalry_name(None, 228) == ""
+    assert game_rivalry(228, 2579, 3) == ""  # a bowl rematch is not the rivalry game
+    with use_directory(FBS):
+        sc = raw_bowl(away=("SC", 2579), home=("CLEM", 228), season_type=2)
+        bowl = raw_bowl(away=("SC", 2579), home=("CLEM", 228), season_type=3)
+        other = raw_bowl(away=("UGA", UGA), home=("TEX", TEX), season_type=2)
+    assert sc.rivalry == "PALMETTO BOWL"
+    assert bowl.rivalry == other.rivalry == ""
+    nfl = raw_bowl(away=("SC", 2579), home=("CLEM", 228), season_type=2)  # NFL directory
+    assert nfl.rivalry == ""
+
+
+def test_the_rivalry_table_is_well_formed():
+    from scoreboard.football.rivalry_data import RIVALRIES
+
+    assert len(RIVALRIES) > 200
+    assert all(lo < hi and name == name.upper() and name for (lo, hi), name in RIVALRIES.items())
+    assert all(name.isascii() for name in RIVALRIES.values())
