@@ -1317,6 +1317,28 @@ its sound once and does not start the horn mute** (`handle_button`); with no ale
 MQTT `alert/dismiss` (`app.dismiss_alert`) ends the sound too, only when an alert was actually showing. Not
 verified on USB audio hardware (#4): that `terminate()` stops `aplay` promptly.
 
+## Outbound events (#658, epic #654)
+
+`events.py` is pure: the catalogue (`EVENTS`: `goal`, `opponent_goal`, `touchdown`, `field_goal`,
+`penalty`, `game_start`, `intermission`, `final`, `streak`, `champion`, `alert_shown`, `alert_dismissed`),
+`EventSettings` (`[integrations]`: `enabled`, `lead_only`, `disabled = [...]`; unknown names dropped with a
+warning), `build_payload` (`{v, event, id, ts, ...}`, `None` fields dropped, no secret or network detail) and
+`EventBus` (filters, numbers `<hostname>-<epoch>-<n>`, publishes `event/<name>` QoS 1, **never retained**; keeps the
+last 20 in `recent` for the admin page, #660). `app.events` is the bus and `_publish_event` hands it to the
+bridge, which returns False while disconnected: **an event while the broker is down is dropped, not queued**,
+so nothing replays hours late.
+
+**Emit where the horn fires, never where the feed is read**, so an event inherits the broadcast delay and the
+baseline-without-firing rule of the thing it announces: `_on_goal`, `_detect_opponent_goal` (its own
+`opponent_goal`, `against` = the favourite), `_on_football_sound` (before the button mute),
+`_on_champion`, `_detect_penalties`, `_queue_streaker`, the watched first-time-final branch
+(`_emit_final`, `result` win/loss/otl), and `_note_game_events` (`game_start` needs the game seen
+pre-game first, `intermission` needs the previous poll not in one; a restart mid-either stays quiet).
+`lead` is true for the lead (horn) team's event, `followed` for another followed team's; HA filters, or
+`lead_only` does it on the board. **The horn-mute button does not silence events** (a muted horn is about the
+room). The goal scorer is not in v1 (a later `goal_detail` event). Alert events have no `lead`. Not verified
+against a real broker (#663).
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;

@@ -23,6 +23,7 @@ import tomlkit
 from .alerts import AlertProfile, parse_profiles
 from .display.holiday import DEFAULT_THEMES, HOLIDAY_NAMES
 from .display.teams import TEAM_COLORS
+from .events import EventSettings
 from .football.teams import COLLEGE_SLOTS, NIGHT_SLOTS, is_slot_entry
 from .football.teams import is_nfl_team as football_team_exists
 from .important_dates import ImportantDate, parse_dates
@@ -532,6 +533,11 @@ class MqttConfig:
             log.warning("[mqtt] port %r is not 1-65535; using 1883", self.port)
             port = 1883
         self.port = port
+
+
+@dataclass(slots=True)
+class IntegrationsConfig(EventSettings):
+    """``[integrations]`` (#658): which outbound events the board sends over MQTT."""
 
 
 @dataclass(slots=True)
@@ -1070,6 +1076,8 @@ class Settings:
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
     #: The MQTT broker link (``[mqtt]``).
     mqtt: MqttConfig = field(default_factory=MqttConfig)
+    #: Which outbound events go to MQTT (``[integrations]``).
+    integrations: IntegrationsConfig = field(default_factory=IntegrationsConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     status: StatusServerConfig = field(default_factory=StatusServerConfig)
     wifi_setup: WifiSetupConfig = field(default_factory=WifiSetupConfig)
@@ -1113,6 +1121,7 @@ class Settings:
             stocks=_build(StocksConfig, raw.get("stocks", {}), "stocks"),
             alerts=_alerts_config(raw.get("alerts", {})),
             mqtt=_build(MqttConfig, raw.get("mqtt", {}), "mqtt"),
+            integrations=_build(IntegrationsConfig, raw.get("integrations", {}), "integrations"),
             audio=_build(AudioConfig, raw.get("audio", {}), "audio"),
             status=_build(StatusServerConfig, raw.get("status", {})),
             wifi_setup=_build(WifiSetupConfig, raw.get("wifi_setup", {})),
@@ -1237,6 +1246,7 @@ class Settings:
         self.stocks = reloaded.stocks
         self.alerts = reloaded.alerts
         self.mqtt = reloaded.mqtt
+        self.integrations = reloaded.integrations
         self.audio = reloaded.audio
         self.status = reloaded.status
         self.wifi_setup = reloaded.wifi_setup
