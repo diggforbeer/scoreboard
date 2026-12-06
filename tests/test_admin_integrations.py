@@ -5,7 +5,8 @@ import json
 import tomllib
 
 import pytest
-from tests.test_admin_server import _serve_and_run, _skip_initial
+from websockets.asyncio.client import connect
+from websockets.asyncio.server import serve
 
 from scoreboard import admin_server, alerts, events
 
@@ -16,6 +17,19 @@ def config_path(tmp_path, monkeypatch):
     path.write_text("")
     monkeypatch.setattr(admin_server, "CONFIG_PATH", str(path))
     return path
+
+
+async def _serve_and_run(scenario):
+    async with serve(admin_server._handle, "localhost", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with connect(f"ws://localhost:{port}/") as client:
+            return await scenario(client)
+
+
+async def _skip_initial(client, n=18):
+    """Drain every section the connection opens with (the Integrations tab's is the 18th)."""
+    for _ in range(n):
+        await client.recv()
 
 
 def _send(client, **message):
