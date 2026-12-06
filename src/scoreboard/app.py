@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 import qrcode
 
 from . import alerts as alerts_mod
-from . import april_fools, blowout, college_picker
+from . import april_fools, blowout, college_picker, ha_discovery
 from . import stocks as stocks_mod
 from .admin_server import AdminServer
 from .alerts import AlertManager, AlertMessage, Showing, profiles_by_name
@@ -299,6 +299,13 @@ class _Dismiss:
     ident: str | None = None
 
 
+@dataclasses.dataclass(frozen=True)
+class _MuteCommand:
+    """The mute switch (MQTT ``cmd/mute``): ``True`` mutes the goal horn, ``False`` unmutes it."""
+
+    on: bool
+
+
 @dataclasses.dataclass
 class _Problem:
     """One run of failed score polls, for the status card's history (#317)."""
@@ -356,6 +363,9 @@ class ScoreboardApp:
         #: intermission are announced only on a change we watched (never at startup).
         self._seen_pregame: set[int] = set()
         self._in_intermission: dict[int, bool] = {}
+        #: The scene kind last drawn, and the state values last sent to MQTT (#659).
+        self._shown_scene_kind = ""
+        self._published_states: dict[str, str] = {}
         #: True while the admin page has stepped off port 80 so the WiFi setup
         #: page can have it (see _sync_setup_server).
         self._admin_yielded = False
@@ -648,7 +658,9 @@ class ScoreboardApp:
         #: whether the last frame's alert was sliding, which is what speeds the loop up;
         #: ``_demo_alert`` is the demo step's own alert, started with the step.
         self.alerts = AlertManager(self.monotonic)
-        self._alert_inbox: queue.SimpleQueue[AlertMessage | _Dismiss] = queue.SimpleQueue()
+        self._alert_inbox: queue.SimpleQueue[AlertMessage | _Dismiss | _MuteCommand] = (
+            queue.SimpleQueue()
+        )
         self._alert_animating = False
         self._demo_alert: Showing | None = None
         self._demo_drawing = False
@@ -787,6 +799,7 @@ class ScoreboardApp:
         now = self.monotonic()
         self._apply_cache_clears()
         self._drain_alerts()
+        self._sync_mqtt_state()
         self.fetcher.drain()
         if self._poll_asap:
             self._poll_asap = False
@@ -2533,6 +2546,62 @@ class ScoreboardApp:
         """Ask for the showing alert (or every one with ``ident``) to end, from any thread."""
         self._alert_inbox.put(_Dismiss(ident))
 
+    def _sync_mqtt_state(self) -> None:
+        """Keep Home Assistant's view of the board current (#659): the discovery config and every
+        state on each (re)connect, then only the states that changed. Render thread only."""
+        bridge = self.mqtt_bridge
+        if bridge is None or not bridge.connected:
+            return
+        if bridge.take_announce():
+            self._published_states.clear()
+            self._announce_discovery(bridge)
+        for name, value in self._mqtt_states().items():
+            if self._published_states.get(name) != value and bridge.publish(
+                name, value, retain=True, qos=1
+            ):
+                self._published_states[name] = value
+
+    def _discovery_device(self, bridge: MqttBridge) -> ha_discovery.Device:
+        cfg = self.settings.mqtt
+        return ha_discovery.Device(
+            device_id=current_hostname(),
+            base=bridge.base,
+            prefix=cfg.discovery_prefix.strip("/") if cfg.discovery else "",
+            sw_version=installed_version() or "",
+        )
+
+    def _announce_discovery(self, bridge: MqttBridge) -> None:
+        device = self._discovery_device(bridge)
+        messages = ha_discovery.discovery_messages(device)
+        for topic, payload in messages:
+            bridge.publish_absolute(topic, payload)
+        log.info("Published %d Home Assistant discovery entities", len(messages))
+
+    def _mqtt_states(self) -> dict[str, str]:
+        """The retained state topics, name -> value."""
+        alert = self.alerts.showing
+        favourite = self.favourite_game_today()
+        if favourite is None:
+            lead = "none"
+        elif favourite.is_live:
+            lead = "live"
+        elif favourite.is_final:
+            lead = "final"
+        else:
+            lead = "pregame"
+        return {
+            ha_discovery.STATE_SCENE: self._shown_scene_kind or "unknown",
+            ha_discovery.STATE_BRIGHTNESS: str(
+                self._applied_brightness
+                if self._applied_brightness is not None
+                else self.settings.panel.brightness
+            ),
+            ha_discovery.STATE_MUTED: ha_discovery.bool_state(self._horn_muted()),
+            ha_discovery.STATE_NIGHT: ha_discovery.bool_state(self._night_mode_active()),
+            ha_discovery.STATE_LEAD_GAME: lead,
+            ha_discovery.STATE_ALERT: alert.alert.text if alert else "none",
+        }
+
     def _publish_event(self, topic: str, payload: str) -> bool:
         bridge = self.mqtt_bridge
         return bridge is not None and bridge.publish(topic, payload, qos=1)
@@ -2568,7 +2637,15 @@ class ScoreboardApp:
             current_hostname(),
             submit=self.submit_alert,
             dismiss=self.dismiss_alert,
+            command=self._mqtt_command,
         )
+
+    def _mqtt_command(self, name: str, payload: str) -> None:
+        """A command from the broker (paho's thread): only queue it for the render thread."""
+        if name == "mute" and payload.upper() in (ha_discovery.ON, ha_discovery.OFF):
+            self._alert_inbox.put(_MuteCommand(payload.upper() == ha_discovery.ON))
+        else:
+            log.info("Ignoring MQTT command %s %r", name, payload)
 
     def _mqtt_settings(self) -> MqttSettings:
         cfg = self.settings.mqtt
@@ -2592,6 +2669,13 @@ class ScoreboardApp:
                 message = self._alert_inbox.get_nowait()
             except queue.Empty:
                 return
+            if isinstance(message, _MuteCommand):
+                if message.on:
+                    self._mute_horn()
+                else:
+                    self._horn_muted_until = None
+                    log.info("Goal horn unmuted from Home Assistant")
+                continue
             if isinstance(message, _Dismiss):
                 ended = self.alerts.dismiss(message.ident)
                 if ended is not None:
@@ -4631,6 +4715,7 @@ class ScoreboardApp:
 
     def _draw_scene(self, scene: Scene) -> None:
         r = self.renderer
+        self._shown_scene_kind = scene.kind
         self._shootout_animating = False
         self._egg_animating = False
         self._scroll_animating = scene.scrolling

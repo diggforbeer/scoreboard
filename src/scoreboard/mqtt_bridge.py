@@ -70,6 +70,7 @@ class MqttBridge:
         *,
         submit: Callable[[alerts.AlertMessage], None],
         dismiss: Callable[[str | None], None],
+        command: Callable[[str, str], None] = lambda name, payload: None,
         monotonic: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
         client_factory: Callable[[str], Any] = _default_client_factory,
@@ -78,6 +79,8 @@ class MqttBridge:
         self.device_id = device_id
         self._submit = submit
         self._dismiss = dismiss
+        self._command = command
+        self._announce = False
         self._monotonic = monotonic
         self._wall = wall
         self._client_factory = client_factory
@@ -172,7 +175,14 @@ class MqttBridge:
             self._since = self._wall()
             self._error = ""
         log.info("MQTT connected to %s:%s as %s", self.settings.host, self.settings.port, self.base)
-        client.subscribe([(self.topic("alert/set"), 1), (self.topic("alert/dismiss"), 1)])
+        client.subscribe(
+            [
+                (self.topic("alert/set"), 1),
+                (self.topic("alert/dismiss"), 1),
+                (self.topic("cmd/mute"), 1),
+            ]
+        )
+        self._announce = True
         client.publish(self.topic("availability"), ONLINE, qos=1, retain=True)
 
     def _on_disconnect(self, _client: Any, _userdata: Any, *args: Any) -> None:
@@ -196,6 +206,9 @@ class MqttBridge:
             self._handle_alert(payload)
         elif topic == self.topic("alert/dismiss"):
             self._handle_dismiss(payload)
+        elif topic == self.topic("cmd/mute"):
+            text = payload.decode("utf-8", "replace") if isinstance(payload, bytes) else payload
+            self._command("mute", text.strip()[:16])
 
     def _handle_alert(self, payload: bytes | str) -> None:
         ident: str | None = None
@@ -244,6 +257,26 @@ class MqttBridge:
             log.debug("MQTT publish failed: %s", exc)
             return False
         return True
+
+    def publish_absolute(
+        self, topic: str, payload: str, *, retain: bool = True, qos: int = 1
+    ) -> bool:
+        """Publish outside the base topic (Home Assistant's discovery prefix)."""
+        client = self._client
+        if client is None or not self._connected:
+            return False
+        try:
+            client.publish(topic, payload, qos=qos, retain=retain)
+        except Exception as exc:
+            log.debug("MQTT publish failed: %s", exc)
+            return False
+        return True
+
+    def take_announce(self) -> bool:
+        """True once after each (re)connect: the render thread then republishes discovery and
+        every state, since a restarted broker may have lost the retained ones."""
+        pending, self._announce = self._announce, False
+        return pending and self._connected
 
     # -- status --------------------------------------------------------------------------------
 

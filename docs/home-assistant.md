@@ -4,9 +4,8 @@ The board talks to Home Assistant (HA) over **MQTT**, through the same Mosquitto
 already uses. This page is the how-to; the design and the reasons are in
 [`integrations-design.md`](integrations-design.md).
 
-Today (epic #654, first release) the direction is **in**: HA, or anything that can publish an MQTT
-message, makes the board pop an alert. The board publishing events and sensors back to HA comes next
-(#658, #659).
+The direction is both ways: HA, or anything that can publish an MQTT message, makes the board pop an
+alert; the board tells HA when your team scores, a game ends and so on, and exposes a few sensors.
 
 ## 1. Get the board talking to your broker
 
@@ -42,7 +41,42 @@ Don't expose the broker to the internet. A minimal ACL for the board's login: re
 | `alert/set` | to the board | an alert, JSON (below) |
 | `alert/dismiss` | to the board | empty, or `{"id": "..."}` |
 | `alert/error` | from the board | `{"reason": "...", "id": "..."}` when a message was rejected |
+| `event/<name>` | from the board | an event, JSON (not retained) |
+| `state/<name>` | from the board | a sensor value (retained) |
+| `cmd/mute` | to the board | `ON` / `OFF` |
 | `availability` | from the board | `online` / `offline` (retained; `offline` is the last will) |
+
+### What appears in Home Assistant
+
+With `[mqtt] discovery = true` (the default) the board announces itself on `homeassistant/...` and shows up
+under Settings > Devices as **Scoreboard `<hostname>`** with:
+
+- **Event entities** for each event the board sends (goal, opponent goal, touchdown, field goal, penalty,
+  game start, intermission, final, streak, champion, alert shown, alert dismissed). Automations trigger on
+  them; the event's attributes carry `team`, `lead`, `followed`, `score`, `opponent`... (`lead` is true when it is
+  your lead team). `[integrations]` can switch events off or send only your lead team's.
+- **Sensors**: `Scene` (what the panel is showing), `Brightness`, `Lead team game` (`none` / `pregame` / `live` /
+  `final`, the hockey favourite's game today) and `Alert` (the text showing, else `none`).
+- **Night mode** (binary sensor), **Goal horn muted** (a switch: turning it on mutes the horn like the button
+  does), and a **Dismiss alert** button.
+
+Events are moments, not states: they are not retained, and one that happens while the broker is down is dropped
+rather than replayed later. States are retained and refreshed after every reconnect. Not yet checked against a
+real Home Assistant (#663); the entity names above are the board's, so check Settings > Devices if one is missing.
+
+Example: flash the lights when the Predators score, from the Goal event entity:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.scoreboard_goal
+conditions:
+  - "{{ trigger.to_state.attributes.lead }}"
+actions:
+  - action: light.turn_on
+    target: {entity_id: light.living_room}
+    data: {flash: long, color_name: yellow}
+```
 
 ## 3. Sending an alert
 

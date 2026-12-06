@@ -1348,6 +1348,22 @@ pre-game first, `intermission` needs the previous poll not in one; a restart mid
 room). The goal scorer is not in v1 (a later `goal_detail` event). Alert events have no `lead`. Not verified
 against a real broker (#663).
 
+## Home Assistant discovery and state (#659, epic #654)
+
+`ha_discovery.py` is pure: `discovery_messages(Device)` builds the retained config for **one HA device per board**
+(an `event` entity per catalogue event reading `event/<name>`, sensors `scene` / `brightness` / `lead_game` /
+`alert`, binary sensor `night_mode`, a `mute` switch, a `dismiss_alert` button) and names the state topics.
+`[mqtt] discovery` (default on) and `discovery_prefix` (default `homeassistant`; empty = none) control it.
+
+`ScoreboardApp._sync_mqtt_state` (render thread, each tick) publishes discovery plus every state when the bridge
+says it (re)connected (`take_announce`, once per connect: a restarted broker may have lost the retained ones),
+then only **changed** states, retained, QoS 1 (`_mqtt_states`; `scene` is the kind last drawn, `lead_game` is
+`none` / `pregame` / `live` / `final` for the **hockey** favourite's game today: football's is not built).
+**The one command is `cmd/mute`** (`ON` / `OFF` = the button's horn mute, `_MuteCommand` on the inbox like a
+dismiss, so paho's thread never mutates). There is deliberately **no brightness number**: setting it from
+outside would fight the ambient sensor, night mode and the saved setting. Entity payloads follow HA's schema
+(tests check the shape) but have **not been checked against a real HA** (#663).
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;
