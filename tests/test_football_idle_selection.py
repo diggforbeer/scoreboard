@@ -63,6 +63,7 @@ def build(
     clock=None,
     dates=(),
     stocks=(),
+    tiles=(),
     **cfg,
 ):
     clock = clock or Clock(BASE)
@@ -81,6 +82,7 @@ def build(
         wide=lambda: wide,
         dates=lambda: list(dates),
         stocks=lambda: (tuple(stocks), 20.0),
+        tiles=lambda: list(tiles),
     )
     mode.worker.poll_once()
     return mode, clock

@@ -1364,6 +1364,17 @@ dismiss, so paho's thread never mutates). There is deliberately **no brightness 
 outside would fight the ambient sensor, night mode and the saved setting. Entity payloads follow HA's schema
 (tests check the shape) but have **not been checked against a real HA** (#663).
 
+## Tiles (#661, epic #654)
+
+`tiles.py` is pure (`parse_tile`, `TileStore`, `pick`): a tile is `{id, label, value, progress, icon, color,
+ttl_seconds}` sent to MQTT `tile/set` (`tile/clear` removes one or all, `tile/error` answers a refusal), kept
+by id (same id replaces in place and restarts its ttl; cap `TILES_MAX` 8, the oldest id makes room; ttl 5-3600,
+default 120). The paho thread only validates and stores (own rate limit `TILE_RATE_LIMIT`); the render thread
+reads `app.tiles.views()`. It shows only on the opt-in `tiles` rotation screen (`SHARED_SCREENS`, either
+sport's turn; football's idle screens are 128px only), the slot shared evenly between live tiles and skipped
+with none: `Renderer.draw_tile`, demo steps `tiles_progress` / `tiles_value`. Not an overlay and no sound.
+Unverified against a real broker or HA (#663).
+
 ## Integrations tab (#660, epic #654)
 
 The admin page's Integrations tab (`frontend/src/Integrations.tsx`, wired in `App.tsx`) edits `[mqtt]`,

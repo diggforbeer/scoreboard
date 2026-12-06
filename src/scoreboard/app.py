@@ -26,6 +26,7 @@ import qrcode
 from . import alerts as alerts_mod
 from . import april_fools, blowout, college_picker, ha_discovery
 from . import stocks as stocks_mod
+from . import tiles as tiles_mod
 from .admin_server import AdminServer
 from .alerts import AlertManager, AlertMessage, Showing, profiles_by_name
 from .audio import GoalHornPlayer
@@ -353,6 +354,9 @@ class ScoreboardApp:
         #: The MQTT link (#656): only the real entry point sets one, like the alias publisher.
         self.mqtt_bridge: MqttBridge | None = None
         #: Outbound events (#658): numbered and filtered here, published by the bridge if it is up.
+        #: The live tiles (#661), filled from the MQTT thread (a lock inside) and read by the
+        #: ``tiles`` rotation screen; ``monotonic`` is injectable like every other clock here.
+        self.tiles = tiles_mod.TileStore(lambda: self.monotonic())
         self.events = EventBus(
             self._publish_event,
             lambda: self.settings.integrations,
@@ -1262,6 +1266,7 @@ class ScoreboardApp:
             on_champion=self._on_champion if college else None,
             dates=self._dates_views,
             stocks=lambda: (self._stock_views(), self.settings.stocks.speed),
+            tiles=self.tiles.views,
             league="college-football" if college else "nfl",
         )
 
@@ -2651,6 +2656,8 @@ class ScoreboardApp:
             submit=self.submit_alert,
             dismiss=self.dismiss_alert,
             command=self._mqtt_command,
+            tile_set=self.tiles.set,
+            tile_clear=self.tiles.clear,
         )
 
     def _mqtt_command(self, name: str, payload: str) -> None:
@@ -3214,6 +3221,9 @@ class ScoreboardApp:
         if scene.kind == "dates":
             shown = pick_date(scene.date_views, offset, seconds)
             return dataclasses.replace(scene, date_views=(shown,))
+        if scene.kind == "tiles":
+            shown_tile = tiles_mod.pick(scene.tile_views, offset, seconds)
+            return dataclasses.replace(scene, tile_views=(shown_tile,))
         if scene.kind == "stocks":
             width, speed = self.renderer.width, self.settings.stocks.speed
             px = stocks_mod.scroll_px(scene.stock_views, offset, speed, width)
@@ -3429,6 +3439,8 @@ class ScoreboardApp:
             return self._dates_scene()
         if screen == "stocks":
             return self._stocks_scene()
+        if screen == "tiles":
+            return self._tiles_scene()
         if screen == "scores_grid":
             return Scene("scores", games=tuple(self.games)) if self.games else None
         return None
@@ -3451,6 +3463,12 @@ class ScoreboardApp:
         if not symbols or snapshot.fetched_at is None:
             return ()
         return stocks_mod.views(symbols, snapshot.quotes)
+
+    def _tiles_scene(self) -> Scene | None:
+        """The live tiles (#661), or None to skip the slot: nothing is reporting. Football's idle
+        rotation builds the same from ``self.tiles.views``."""
+        views = self.tiles.views()
+        return Scene("tiles", tile_views=views) if views else None
 
     def _stocks_scene(self) -> Scene | None:
         """The stock ticker (``stocks.py``), or None to skip the slot: no symbols or no quotes."""
@@ -4875,6 +4893,8 @@ class ScoreboardApp:
                 r.draw_thanksgiving(self.canvas, now, abbrev, egg)
         elif scene.kind == "stocks" and scene.stock_views:
             r.draw_stocks(self.canvas, scene.stock_views, scene.scroll_px)
+        elif scene.kind == "tiles" and scene.tile_views:
+            r.draw_tile(self.canvas, scene.tile_views[0])
         elif scene.kind == "dates" and scene.date_views:
             r.draw_date(self.canvas, scene.date_views[0], self.clock())
         elif scene.kind == "address":

@@ -5,7 +5,8 @@ client whose network thread only ever *queues* work (``submit`` / ``dismiss`` ca
 app hands to its render thread) and publishes status. Nothing here touches app state.
 
 * Topics live under ``scoreboard/<device-id>/`` (``base_topic`` overrides): ``availability``
-  (retained, last-will ``offline``), ``alert/set`` and ``alert/dismiss`` in, ``alert/error`` out.
+  (retained, last-will ``offline``), ``alert/set`` and ``alert/dismiss`` in, ``alert/error`` out;
+  ``tile/set`` and ``tile/clear`` in, ``tile/error`` out (#661).
 * No host configured means no client and no thread. A broker that is down is a status line, never
   an error: paho reconnects with backoff on its own.
 * paho is imported lazily and optional; without it the status says so and the board carries on.
@@ -21,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import alerts
+from . import alerts, tiles
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +61,11 @@ def _default_client_factory(client_id: str) -> Any:
     return paho.Client(paho.CallbackAPIVersion.VERSION2, client_id=client_id)
 
 
+#: Tile updates allowed per window: a progress readout re-sends every few seconds.
+TILE_RATE_LIMIT = 60
+TILE_RATE_WINDOW_SECONDS = 60.0
+
+
 class MqttBridge:
     """Connects, subscribes, validates what arrives and hands it to the app."""
 
@@ -71,6 +77,8 @@ class MqttBridge:
         submit: Callable[[alerts.AlertMessage], None],
         dismiss: Callable[[str | None], None],
         command: Callable[[str, str], None] = lambda name, payload: None,
+        tile_set: Callable[[tiles.Tile], None] = lambda tile: None,
+        tile_clear: Callable[[str | None], None] = lambda ident: None,
         monotonic: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
         client_factory: Callable[[str], Any] = _default_client_factory,
@@ -80,12 +88,16 @@ class MqttBridge:
         self._submit = submit
         self._dismiss = dismiss
         self._command = command
+        self._tile_set = tile_set
+        self._tile_clear = tile_clear
         self._announce = False
         self._monotonic = monotonic
         self._wall = wall
         self._client_factory = client_factory
         self._client: Any = None
         self._limiter = alerts.RateLimiter()
+        #: A progress readout is re-sent every few seconds, so tiles get a roomier limit.
+        self._tile_limiter = alerts.RateLimiter(TILE_RATE_LIMIT, TILE_RATE_WINDOW_SECONDS)
         self._lock = threading.Lock()
         self._connected = False
         self._since: float | None = None  # wall time of the last connect / disconnect
@@ -179,6 +191,8 @@ class MqttBridge:
             [
                 (self.topic("alert/set"), 1),
                 (self.topic("alert/dismiss"), 1),
+                (self.topic("tile/set"), 1),
+                (self.topic("tile/clear"), 1),
                 (self.topic("cmd/mute"), 1),
             ]
         )
@@ -206,6 +220,10 @@ class MqttBridge:
             self._handle_alert(payload)
         elif topic == self.topic("alert/dismiss"):
             self._handle_dismiss(payload)
+        elif topic == self.topic("tile/set"):
+            self._handle_tile(payload)
+        elif topic == self.topic("tile/clear"):
+            self._handle_tile_clear(payload)
         elif topic == self.topic("cmd/mute"):
             text = payload.decode("utf-8", "replace") if isinstance(payload, bytes) else payload
             self._command("mute", text.strip()[:16])
@@ -236,13 +254,40 @@ class MqttBridge:
             ident = str(value) if value is not None else None
         self._dismiss(ident)
 
-    def _reject(self, reason: str, ident: str | None) -> None:
+    def _handle_tile(self, payload: bytes | str) -> None:
+        ident: str | None = None
+        try:
+            raw = alerts.decode_payload(payload)
+            raw_id = raw.get("id")
+            ident = str(raw_id) if raw_id is not None else None
+            if not self._tile_limiter.allow(self._monotonic()):
+                raise tiles.TileError("too many tile updates; slow down")
+            tile = tiles.parse_tile(raw)
+        except alerts.AlertError as exc:
+            self._reject(str(exc), ident, topic="tile/error")
+            return
+        self._tile_set(tile)
+
+    def _handle_tile_clear(self, payload: bytes | str) -> None:
+        """``tile/clear`` with ``{"id": ...}`` removes that tile; an empty body removes them all."""
+        ident: str | None = None
+        if payload:
+            try:
+                raw = alerts.decode_payload(payload)
+            except alerts.AlertError as exc:
+                self._reject(str(exc), None, topic="tile/error")
+                return
+            value = raw.get("id")
+            ident = str(value) if value is not None else None
+        self._tile_clear(ident)
+
+    def _reject(self, reason: str, ident: str | None, topic: str = "alert/error") -> None:
         self._rejected += 1
-        log.info("MQTT alert rejected: %s", reason)
+        log.info("MQTT %s rejected: %s", "tile" if topic == "tile/error" else "alert", reason)
         body: dict[str, Any] = {"reason": reason[:REASON_MAX]}
         if ident:
             body["id"] = ident
-        self.publish("alert/error", json.dumps(body))
+        self.publish(topic, json.dumps(body))
 
     # -- outbound ------------------------------------------------------------------------------
 
