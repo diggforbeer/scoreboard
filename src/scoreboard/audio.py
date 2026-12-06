@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +26,10 @@ DEFAULT_NAME = f"{DEFAULT_STEM}.wav"
 #: The secondary sound (#311, #612): played when a followed team scores, or the lead team's
 #: opponent does, in any sport. An upload or drop-in of this name overrides the shipped one.
 DING_STEM = "_ding"
+#: An alert profile's own sound (#657): ``alert_<profile sound>``. The value is a slug (the same
+#: rule as a profile name), which is what keeps nothing path-like out of a file name.
+ALERT_STEM_PREFIX = "alert_"
+ALERT_SOUND_RE = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
 
 #: Football's touchdown and field-goal sounds (#517): the NFL's primary slot, one per kind,
 #: ``_football_td`` / ``_football_fg``.
@@ -92,7 +98,7 @@ class GoalHornPlayer:
         enabled: bool = True,
         volume: int = 100,
         ding: bool = True,
-        runner: Callable[[list[str]], None] | None = None,
+        runner: Callable[[list[str]], Any] | None = None,
         mixer_runner: Callable[[list[str]], bool] | None = None,
     ) -> None:
         self.directories = [Path(d) for d in directories]
@@ -106,6 +112,8 @@ class GoalHornPlayer:
         #: page; "" after a success or when the cause was just "disabled".
         self.last_error = ""
         self._warned_players: set[str] = set()
+        #: The alert sound still playing, if any (#657): the one process ``stop()`` can end.
+        self._alert_proc: Any = None
 
     @classmethod
     def default(
@@ -184,7 +192,38 @@ class GoalHornPlayer:
             return False
         return self._launch(path)
 
-    def _launch(self, path: Path) -> bool:
+    def alert_path(self, sound: str) -> Path | None:
+        """The file for a profile's sound: ``alert_<sound>`` if one was uploaded, else the ding."""
+        if not ALERT_SOUND_RE.match(sound):
+            return None
+        return self._find(f"{ALERT_STEM_PREFIX}{sound}", DING_STEM)
+
+    def play_alert(self, sound: str) -> bool:
+        """Start a profile's sound (``AlertProfile.sound``): ``none`` is silence, ``ding`` the
+        shipped secondary, anything else the ``alert_<sound>`` upload (else the ding). Not tied to
+        the ``[audio] ding`` switch, which is about other people's scores. Never raises."""
+        self.last_error = ""
+        if not self.enabled or sound == "none":
+            return False
+        path = self._find(DING_STEM) if sound == "ding" else self.alert_path(sound)
+        if path is None:
+            log.debug("No sound available for alert sound %r", sound)
+            return False
+        self.stop()
+        return self._launch(path, track=True)
+
+    def stop(self) -> None:
+        """End the alert sound if it is still playing (a dismissed alert). Never raises."""
+        proc, self._alert_proc = self._alert_proc, None
+        if proc is None:
+            return
+        try:
+            if proc.poll() is None:
+                proc.terminate()
+        except (OSError, AttributeError) as exc:
+            log.debug("Could not stop the alert sound: %s", exc)
+
+    def _launch(self, path: Path, track: bool = False) -> bool:
         if path.suffix.lower() == ".mp3":
             cmd = ["mpg123", "-q"]
             if self.device:
@@ -195,7 +234,9 @@ class GoalHornPlayer:
                 cmd += ["-D", self.device]
         cmd.append(str(path))
         try:
-            self._run(cmd)
+            proc = self._run(cmd)
+            if track:
+                self._alert_proc = proc
         except FileNotFoundError as exc:
             player = cmd[0]
             package = PLAYER_PACKAGES.get(player, player)
@@ -243,10 +284,11 @@ class GoalHornPlayer:
         return False
 
     @staticmethod
-    def _popen(cmd: list[str]) -> None:
+    def _popen(cmd: list[str]) -> Any:
         # Fire-and-forget: the render loop must not block on playback, and
-        # we have no use for the exit status once it's launched.
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # we have no use for the exit status once it's launched. The handle comes back only so an
+        # alert's sound can be ended early (``stop``).
+        return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     @staticmethod
     def _amixer(cmd: list[str]) -> bool:

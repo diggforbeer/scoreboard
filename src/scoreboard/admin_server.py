@@ -283,6 +283,8 @@ from websockets.http11 import Request, Response
 from . import college_picker, updater
 from . import stocks as stocks_mod
 from .audio import (
+    ALERT_SOUND_RE,
+    ALERT_STEM_PREFIX,
     DEFAULT_STEM,
     DING_STEM,
     HORN_EXTENSIONS,
@@ -1214,6 +1216,13 @@ def _horn_stem(team: object) -> str:
     play/download (#193, #208, #211)."""
     if isinstance(team, str) and team in HORN_SLOTS:
         return HORN_SLOTS[team]
+    # An alert profile's sound (#657): ``alert_<slug>``, the slug being a profile-name slug.
+    if (
+        isinstance(team, str)
+        and team.startswith(ALERT_STEM_PREFIX)
+        and ALERT_SOUND_RE.match(team[len(ALERT_STEM_PREFIX) :])
+    ):
+        return team
     raise ValueError(f"unknown sound {team!r}")
 
 
@@ -1284,6 +1293,13 @@ def _list_uploaded_horns() -> list[dict[str, str]]:
             if path.is_file():
                 horns.append({"team": team, "filename": path.name})
                 break
+    for path in sorted(directory.glob(f"{ALERT_STEM_PREFIX}*")):  # alert profile sounds (#657)
+        if path.suffix.lower() in HORN_EXTENSIONS and path.is_file():
+            try:
+                _horn_stem(path.stem)
+            except ValueError:
+                continue
+            horns.append({"team": path.stem, "filename": path.name})
     return horns
 
 
