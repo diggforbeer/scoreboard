@@ -1301,6 +1301,22 @@ restarts only when the connection's own settings changed.
 - Tests use a fake client (`tests/test_mqtt_bridge.py`, `tests/test_app_mqtt.py`): no broker in CI. Not
   verified against a real broker or Home Assistant (#663).
 
+## Alert sounds and the button (#657, epic #654)
+
+A profile's `sound` is `none`, `ding` (the shipped secondary sound) or a slug whose upload is `alert_<slug>`
+(`GoalHornPlayer.play_alert`; with no upload it falls back to the ding). It starts when the alert **starts
+showing** (`_alert_for_frame` -> `alerts.pop_started()`), so a queued alert is silent until its turn. It is
+**not** behind `[audio] ding` (that is about other people's scores) and **not behind the goal horn's button
+mute** (owner's call: the mute is for the game; an alert is something the owner asked for). Slots on the
+Audio tab are the keys `alert_<slug>` (`admin_server._horn_stem` accepts exactly that shape, so nothing
+path-like reaches a file name; uploaded ones are listed with the others).
+
+`GoalHornPlayer` keeps the `Popen` handle of the one alert sound (`_popen` now returns it) so `stop()` can end
+it; a new alert's sound cuts the old one. **A short press while an alert is showing dismisses that alert and
+its sound once and does not start the horn mute** (`handle_button`); with no alert up it mutes as before. An
+MQTT `alert/dismiss` (`app.dismiss_alert`) ends the sound too, only when an alert was actually showing. Not
+verified on USB audio hardware (#4): that `terminate()` stops `aplay` promptly.
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;
