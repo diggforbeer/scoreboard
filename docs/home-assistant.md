@@ -69,7 +69,7 @@ Example: flash the lights when the Predators score, from the Goal event entity:
 ```yaml
 triggers:
   - trigger: state
-    entity_id: event.scoreboard_goal
+    entity_id: event.scoreboard_goal  # pick your board's "Goal" event entity
 conditions:
   - "{{ trigger.to_state.attributes.lead }}"
 actions:
