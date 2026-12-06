@@ -1301,6 +1301,15 @@ restarts only when the connection's own settings changed.
 - Tests use a fake client (`tests/test_mqtt_bridge.py`, `tests/test_app_mqtt.py`): no broker in CI. Not
   verified against a real broker or Home Assistant (#663).
 
+## Home Assistant docs and the Bambu blueprint (#662, epic #654)
+
+`docs/home-assistant.md` is the owner-facing how-to (broker, `[mqtt]`, topics, the alert fields, profiles,
+the button rule, troubleshooting); `docs/home-assistant/bambu_print_alerts.yaml` is the blueprint. **There is
+no Bambu code on the board**: the blueprint maps ha-bambulab's print status (`finish` / `failed` / `pause`,
+inputs because they are the integration's words, unverified against a printer, #663) to the `success` /
+`error` / `warning` profiles and publishes to `alert/set`. When the topic contract or the alert fields
+change, change that page in the same PR. A direct in-process Bambu source is #664.
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;
