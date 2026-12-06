@@ -11,7 +11,9 @@ alert; the board tells HA when your team scores, a game ends and so on, and expo
 
 1. **Run an MQTT broker.** In HA: Settings > Add-ons > Mosquitto broker, then add the MQTT
    integration. Make a login for the board (Settings > People > add a user, or a Mosquitto login).
-2. **Put the broker in the board's config.** On the boot partition's `scoreboard.toml`:
+2. **Put the broker in the board's config.** Easiest is the admin page's **Integrations** tab
+   (broker, login, TLS, discovery, alert profiles, which events are sent, a "Send test alert" button
+   and the last events sent). Or by hand, on the boot partition's `scoreboard.toml`:
 
    ```toml
    [mqtt]

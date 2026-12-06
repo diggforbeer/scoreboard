@@ -1364,6 +1364,32 @@ dismiss, so paho's thread never mutates). There is deliberately **no brightness 
 outside would fight the ambient sensor, night mode and the saved setting. Entity payloads follow HA's schema
 (tests check the shape) but have **not been checked against a real HA** (#663).
 
+## Integrations tab (#660, epic #654)
+
+The admin page's Integrations tab (`frontend/src/Integrations.tsx`, wired in `App.tsx`) edits `[mqtt]`,
+`[alerts]` (the switch and `[[alerts.profiles]]`) and `[integrations]` (the event switches). The server sends
+**one** `integrations` config message, **last on connect** (so `_skip_initial` is 18; `stocks` stays the 17th),
+and each card autosaves its own table through a save section of its own: `mqtt`, `alerts`, `integrations`, all
+answered by re-sending that one message.
+
+- **The password never leaves the board.** The payload has `password_set` only; a save writes `password` only when
+  it is a non-empty string (the page has no old value to send back) and `clear_password: true` removes it. An
+  empty string is ignored on purpose, so a form that sends the field blank can't wipe it.
+- **Profiles:** the page shows the effective list (shipped rows with the owner's laid over them) with
+  `shipped`/`custom` flags. A save sends the whole list; the server drops any row identical to the shipped profile
+  of that name, so only real overrides reach `[[alerts.profiles]]` (`Settings.save` writes the list as an array of
+  tables, `color` as `#rrggbb`, an empty list removes the key). Removing a row you wrote restores the shipped one.
+  Rejected whole on the first bad row, like `[[teams]]`.
+- **Sounds:** a profile's Sound menu offers `none`, `ding` and every uploaded `alert_<slug>`; the per-profile
+  upload reuses `upload_horn` with team `alert_<profile>` (a ref in `App.tsx` routes its reply to the tab's own
+  message, not the Audio tab's). The Audio tab's sounds list shows these uploads too.
+- **Live half:** `integrations_status` (asked every 5 s while the tab is up) returns the MQTT line and
+  `app.events.recent` (`AdminServer(integrations=..., alert_submitter=...)`, module globals like the other
+  providers; empty with no live app). **Send test alert** (`alert_test`) goes through `alerts.parse_message` and
+  `submit_alert`, so a refused one comes back with its reason; the source is `admin page`.
+- Tests: `tests/test_admin_integrations.py`; one e2e round trip (`test_integrations_tab_saves_...`). Not verified
+  against a real broker (#663).
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;
@@ -2297,7 +2323,7 @@ when it was written; that history is left as-is rather than rewritten.
   updated by the in-app update, since that doesn't install these files;
   only a reflash replaces it. The "unknown" notice repeats for each
   release rather than being shown once. Not verified on hardware (#4).
-- **Tabs (#449): Home | Display | Audio | Holiday Cheer | Setup | Cache | Logs.**
+- **Tabs (#449): Home | Display | Audio | Holiday Cheer | Integrations | Setup | Cache | Logs** (Integrations: #660, below).
   Split by how often a person touches a setting, not by feature. Home: status,
   Live view, My teams, idle rotation. Display: screens/logos, game timing,
   football between-game settings, brightness, night mode. Setup (set once): Panel hardware,
