@@ -1276,6 +1276,31 @@ Wi-Fi screens): a waiting alert waits, its ttl running; one already showing just
   section, images are `docs/screens/alert_*.png`.
 - Not verified on hardware (#4, #663): the slide's cost at 20fps on a Pi 4.
 
+## MQTT bridge (#656, epic #654)
+
+`mqtt_bridge.py` is the board's one link to a broker (usually Home Assistant's Mosquitto) and a **shell
+module** (in `tests/test_engine.py`'s `SHELL` set). `[mqtt]` (`config.MqttConfig`: `enabled`, `host`, `port`,
+`username`, `password`, `tls`, `discovery_prefix`, `base_topic`); **no `host` means the feature is off and no
+thread runs**. `__main__` builds it (`app.make_mqtt_bridge()`, like the alias publisher; tests and `--demo`
+never connect), `run()` starts it, `shutdown()` stops it, and a config reload calls `configure()`, which
+restarts only when the connection's own settings changed.
+
+- **Topics** under `scoreboard/<hostname>/` (`base_topic` overrides): `availability` (retained, last-will
+  `offline`), `alert/set` and `alert/dismiss` in, `alert/error` out (`{reason, id?}` for a rejected message).
+  The rest of the contract (events, state, discovery) is #658/#659.
+- **The paho thread only queues.** `loop_start()` is paho's own network thread (it reconnects with
+  1-60 s backoff by itself); the callbacks validate with `alerts.decode_payload` / `parse_message` and a
+  `RateLimiter`, then call `app.submit_alert` / `app.dismiss_alert`, which put on the render thread's inbox
+  (`_alert_inbox`, `_Dismiss` for a dismiss). Same rule as `button.py` and `admin_server.py`.
+- **paho is an optional, lazy import**: missing means the status line says so and the board carries on. It
+  is `python3-paho-mqtt` in the image layer (a board flashed before this needs a **reflash**: the updater
+  can't install apt packages, #284) and `paho-mqtt>=2` in the dev extras (the 2.x `CallbackAPIVersion` API).
+  Debian trixie's packaged version is unverified (#663).
+- **Status** is one `MQTT` line in Board status (`connected to host:port since ...`, `disconnected ... since
+  ...`, `off`); it never includes the user name or password.
+- Tests use a fake client (`tests/test_mqtt_bridge.py`, `tests/test_app_mqtt.py`): no broker in CI. Not
+  verified against a real broker or Home Assistant (#663).
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;

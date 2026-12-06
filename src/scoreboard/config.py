@@ -508,6 +508,33 @@ class AlertsConfig:
 
 
 @dataclass(slots=True)
+class MqttConfig:
+    """The broker link (``mqtt_bridge.py``, #656). No ``host`` means the feature is off."""
+
+    enabled: bool = True
+    host: str = ""
+    port: int = 1883
+    username: str = ""
+    password: str = ""
+    tls: bool = False
+    #: Home Assistant's discovery prefix (used by #659).
+    discovery_prefix: str = "homeassistant"
+    #: Overrides ``scoreboard/<hostname>`` as the base of every topic.
+    base_topic: str = ""
+
+    def __post_init__(self) -> None:
+        self.host = str(self.host).strip()
+        try:
+            port = int(self.port)
+        except (TypeError, ValueError):
+            port = 0
+        if not 1 <= port <= 65535:
+            log.warning("[mqtt] port %r is not 1-65535; using 1883", self.port)
+            port = 1883
+        self.port = port
+
+
+@dataclass(slots=True)
 class AudioConfig:
     """Goal horn playback. See ``audio.GoalHornPlayer``."""
 
@@ -1041,6 +1068,8 @@ class Settings:
     #: The stock ticker's symbols and pacing (``[stocks]``).
     stocks: StocksConfig = field(default_factory=StocksConfig)
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
+    #: The MQTT broker link (``[mqtt]``).
+    mqtt: MqttConfig = field(default_factory=MqttConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     status: StatusServerConfig = field(default_factory=StatusServerConfig)
     wifi_setup: WifiSetupConfig = field(default_factory=WifiSetupConfig)
@@ -1083,6 +1112,7 @@ class Settings:
             dates=parse_dates(raw.get("dates", [])),
             stocks=_build(StocksConfig, raw.get("stocks", {}), "stocks"),
             alerts=_alerts_config(raw.get("alerts", {})),
+            mqtt=_build(MqttConfig, raw.get("mqtt", {}), "mqtt"),
             audio=_build(AudioConfig, raw.get("audio", {}), "audio"),
             status=_build(StatusServerConfig, raw.get("status", {})),
             wifi_setup=_build(WifiSetupConfig, raw.get("wifi_setup", {})),
@@ -1206,6 +1236,7 @@ class Settings:
         self.dates = reloaded.dates
         self.stocks = reloaded.stocks
         self.alerts = reloaded.alerts
+        self.mqtt = reloaded.mqtt
         self.audio = reloaded.audio
         self.status = reloaded.status
         self.wifi_setup = reloaded.wifi_setup
