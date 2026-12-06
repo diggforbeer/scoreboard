@@ -9,7 +9,7 @@ owner's decisions of 2026-12-06 and reshapes the design around them.
 | # | Decision | Effect on the design |
 |---|---|---|
 | 1 | **MQTT is the transport**, used as much as possible (Home Assistant's own MQTT support). | No new HTTP listener, no webhook sink in v1. MQTT carries inbound alerts, outbound events, sensors and HA discovery. |
-| 2 | **Alerts behave like the red-zone marker**: pop in fast, small, not annoying. | An *overlay* drawn over the current scene, not a scene that replaces it. No priority tiers, no waiting behind a live game, no sticky alerts in v1. |
+| 2 | **Alerts behave like the red-zone marker**: pop in fast, small, not annoying. **In a live game a bottom band; with no game on, the alert may take the whole screen** (owner, 2026-12-06). | Drawn *over* the current scene, not a scene that replaces it. Two presentations of one message (4.2). No priority tiers, no waiting behind a live game, no sticky alerts in v1. |
 | 3 | **A sound can be assigned to an alert.** | Per-profile sound slots (section 5), reusing the Audio tab's upload mechanism. |
 | 4 | **Short button press stops an alert**, one time only. | While an alert is showing, a short press dismisses it and stops its sound, and does *not* start the horn mute. Otherwise the press is unchanged. |
 | 5 | **Bambu via Home Assistant only, first.** Build a framework, then add Bambu to it. | The board has no Bambu code in v1. Bambu is an HA blueprint that sends ordinary alerts. A direct source is a later add-on that enters the same inbound path. |
@@ -124,20 +124,26 @@ are (`draw_scene` -> overlay -> swap), so no scene knows alerts exist.
 - It is part of the Live view's snapshot key, and waits for an in-flight slide to
   finish, like other animations.
 
-### 4.2 Where it draws **[OWNER: mockups first]**
+### 4.2 Where it draws (decided: band in a game, full screen otherwise)
 
 At 128x32 the scoreboard uses the top for the score line (baseline 13), a rule at
-y=19, the indicator band, and the status line at the bottom (baseline H-2). The
-two candidates:
+y=19, the indicator band, and the status line at the bottom (baseline H-2). One
+message, two presentations, chosen by what is on screen when it pops in:
 
-- **A. Bottom band**, ~9 px tall, full width, icon left + text. Covers the status
-  line for a moment (least important text). Fits ~18-20 characters at 5x7.
-- **B. Middle-column pill** between the logos. Keeps both logos and the status line
-  visible, but only ~60 px of text room (~10 characters).
+- **A live game on screen** (hockey `game` / intermission, football live scenes):
+  a **bottom band**, ~9 px tall, full width, icon left + text, ~18-20 characters at
+  5x7. It covers only the status line for a moment, so the score, logos and
+  field stay readable.
+- **Anything else** (clock, idle rotation, countdown/preview, held final, no
+  games): the alert may **take the whole screen** as a card: large icon, title and
+  text, same slide/fade timing. Nothing is being watched, so there is no reason
+  to be shy.
 
-Recommendation: A. Decide it with rendered mockups (the repo's mockup-script
-precedent, `scripts/college-mockups.py`) before building. At 64px: icon plus a
-short, truncated text.
+The presentation is decided when the alert *starts* and held for its life (a game
+starting mid-alert does not change it). Both are pure functions of age. Decide
+exact artwork with rendered mockups first (the repo's mockup-script precedent,
+`scripts/college-mockups.py`). At 64px: icon plus a short, truncated text in both
+presentations.
 
 ### 4.3 Message schema (v1)
 
@@ -187,7 +193,8 @@ names*): a profile is a role ("print done"), not a team.
   makes a profile silent.
 - Sounds start when the alert **pops in**, respect the `[audio]` switch and
   volume, and are not skipped by the horn mute (that mute is a goal-horn setting;
-  an alert you assigned a sound to should sound). Open question 14.6.
+  an alert you assigned a sound to should sound). Decided by the owner,
+  2026-12-06.
 - No `horn` option for senders: an alert can never play the goal horn.
 
 ## 6. The button
@@ -359,15 +366,15 @@ tests, so `_skip_initial` grows by the new count.
 
 ## 14. Open decisions
 
-Decided: transport, overlay behaviour, sounds per alert, button, Bambu-via-HA-first
-(section 0). Still to settle, with recommendations:
+Decided: transport, overlay behaviour (band in a live game, full screen
+otherwise), sounds per alert, button, Bambu-via-HA-first (section 0); **paho from
+apt, existing boards reflash** (9.1); **the horn mute does not silence alert
+sounds** (the short-press kill is the control). Still to settle, with
+recommendations (all default to the recommendation unless the owner objects):
 
-1. **Overlay position**: bottom band (A) vs middle pill (B). *Rec: A, decided from mockups.*
-2. **paho: apt vs vendored** (section 9.1). *Rec: apt; reflash.*
 3. **Unknown profile**: fall back to `default` and log, or reject. *Rec: fall back.*
 4. **Outbound filtering**: send all with `lead`/`followed` flags. *Rec: yes.*
 5. **Horn-mute button vs outbound events**: no effect. *Rec: no effect, setting.*
-6. **Does the horn mute silence alert sounds?** *Rec: no (they are assigned on purpose); the short-press kill is the control.*
 7. **Alerts in the night-mode window**: suppressed unless the profile opts in. *Rec: yes.*
 8. **Goal scorer in the `goal` event** (arrives seconds later via `goal_detail`): *Rec: v1 omits it; add a `goal_detail` event later.*
 9. **Admin-page authentication** as a separate issue. *Rec: file it.*
