@@ -119,6 +119,7 @@ from .important_dates import DateView
 from .important_dates import pick as pick_date
 from .important_dates import upcoming as upcoming_dates
 from .light_sensor import LightSensor
+from .mqtt_bridge import MqttBridge, MqttSettings
 from .network import default_route_ip
 from .priority import Moment, Priority, Windows, idle_segments, segment_at
 from .scene import Scene
@@ -289,6 +290,13 @@ def demo_step_seconds(step: DemoStep, panel_width: int) -> float:
     return DEMO_SCENE_SECONDS
 
 
+@dataclasses.dataclass(frozen=True)
+class _Dismiss:
+    """A request to end an alert (MQTT ``alert/dismiss``); ``None`` means the one showing."""
+
+    ident: str | None = None
+
+
 @dataclasses.dataclass
 class _Problem:
     """One run of failed score polls, for the status card's history (#317)."""
@@ -333,6 +341,8 @@ class ScoreboardApp:
         #: None = never publish ``scoreboard.local`` (tests, the demo); the
         #: real entry point passes one (#292).
         self.alias_publisher = alias_publisher
+        #: The MQTT link (#656): only the real entry point sets one, like the alias publisher.
+        self.mqtt_bridge: MqttBridge | None = None
         #: True while the admin page has stepped off port 80 so the WiFi setup
         #: page can have it (see _sync_setup_server).
         self._admin_yielded = False
@@ -625,7 +635,7 @@ class ScoreboardApp:
         #: whether the last frame's alert was sliding, which is what speeds the loop up;
         #: ``_demo_alert`` is the demo step's own alert, started with the step.
         self.alerts = AlertManager(self.monotonic)
-        self._alert_inbox: queue.SimpleQueue[AlertMessage] = queue.SimpleQueue()
+        self._alert_inbox: queue.SimpleQueue[AlertMessage | _Dismiss] = queue.SimpleQueue()
         self._alert_animating = False
         self._demo_alert: Showing | None = None
         self._demo_drawing = False
@@ -749,6 +759,8 @@ class ScoreboardApp:
         for mode in self._fb_modes():
             mode.start()
         self._stocks_feed.start()
+        if self.mqtt_bridge is not None:
+            self.mqtt_bridge.start()
         self._next_poll = 0.0
         self._next_rotate = 0.0
         self._next_brightness = 0.0
@@ -1176,6 +1188,8 @@ class ScoreboardApp:
     def shutdown(self) -> None:
         try:
             self._stocks_feed.stop()
+            if self.mqtt_bridge is not None:
+                self.mqtt_bridge.stop()
             if self._football is not None:
                 self._football.stop()
             if self.admin_server is not None:
@@ -1839,6 +1853,9 @@ class ScoreboardApp:
 
         self.settings = new_settings
 
+        if self.mqtt_bridge is not None:
+            self.mqtt_bridge.configure(self._mqtt_settings())
+
         if teams_changed:
             # The favourite's cached season schedule and team leaders belong to one team, and the
             # followed teams' goal tallies to the old set (see ``_reset_favourite_caches``).
@@ -2418,6 +2435,33 @@ class ScoreboardApp:
         (``alerts.parse_message``)."""
         self._alert_inbox.put(message)
 
+    def dismiss_alert(self, ident: str | None = None) -> None:
+        """Ask for the showing alert (or every one with ``ident``) to end, from any thread."""
+        self._alert_inbox.put(_Dismiss(ident))
+
+    def make_mqtt_bridge(self) -> MqttBridge:
+        """The bridge for this board's ``[mqtt]`` settings; the caller sets ``mqtt_bridge``."""
+        return MqttBridge(
+            self._mqtt_settings(),
+            current_hostname(),
+            submit=self.submit_alert,
+            dismiss=self.dismiss_alert,
+        )
+
+    def _mqtt_settings(self) -> MqttSettings:
+        cfg = self.settings.mqtt
+        if not cfg.enabled:
+            return MqttSettings()
+        return MqttSettings(
+            host=cfg.host,
+            port=cfg.port,
+            username=cfg.username,
+            password=cfg.password,
+            tls=cfg.tls,
+            discovery_prefix=cfg.discovery_prefix,
+            base_topic=cfg.base_topic,
+        )
+
     def _drain_alerts(self) -> None:
         """Move what other threads submitted into the queue. Render thread only."""
         self.alerts.profiles = profiles_by_name(self.settings.alerts.profiles)
@@ -2426,6 +2470,9 @@ class ScoreboardApp:
                 message = self._alert_inbox.get_nowait()
             except queue.Empty:
                 return
+            if isinstance(message, _Dismiss):
+                self.alerts.dismiss(message.ident)
+                continue
             if not self.settings.alerts.enabled:
                 log.info("Alerts are switched off; ignoring %r", message.text)
                 continue
@@ -4170,9 +4217,17 @@ class ScoreboardApp:
             "demo mode": "on" if self._demo_mode else "off",
             "scene": "demo" if self._demo_mode else scene.kind,
             "current game": self._scene_game_label(scene),
+            "MQTT": self._mqtt_status(),
             **self._hockey_status(),
             **self._football_status(),
         }
+
+    def _mqtt_status(self) -> str:
+        if self.mqtt_bridge is None:
+            return "off"
+        return self.mqtt_bridge.status(
+            lambda t: self._format_time(datetime.fromtimestamp(t, self.tz))
+        )
 
     def _hockey_status(self) -> dict[str, str]:
         """The hockey half of the status box, always shown and labelled."""

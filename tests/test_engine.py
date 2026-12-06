@@ -74,7 +74,7 @@ def test_software_canvas_clips_out_of_range_pixels() -> None:
 #: Modules that drive the board: hardware, audio, the admin and setup pages, the updater.
 SHELL = {
     "app", "admin_server", "audio", "button", "light_sensor", "setup_server", "wifi_join",
-    "wifi", "updater", "hostname", "network", "engine", "__main__",
+    "wifi", "updater", "hostname", "network", "engine", "mqtt_bridge", "__main__",
 }  # fmt: skip
 
 

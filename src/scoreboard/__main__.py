@@ -101,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         app = ScoreboardApp(settings, backend=backend, fetcher=ThreadedFetcher())
     if not (args.demo or args.eggs):
         app.alias_publisher = AliasPublisher()
+        app.mqtt_bridge = app.make_mqtt_bridge()
     app.install_signal_handlers()
     if args.eggs:
         from . import eggs
