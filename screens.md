@@ -29,6 +29,7 @@ method.
 - [Before a game](#before-a-game): `preview`, `countdown`, `matchup`, `matchup_meetings`
 - [Between games](#between-games): `standings`, `conference_leaders`, `division`, `wildcard`, `leaders`, `clock`, `christmas_tree`, `thanksgiving`, `dates`, `stocks`
 - [Setup and status screens](#setup-and-status-screens): `address`, `ap_setup`, `wifi_join`, `connecting`, `no_data`, `no_games`
+- [Alert pop-ins](#alert-pop-ins): the band over a game, the card over everything else
 - [Holiday decorations](#holiday-decorations)
 - [Variants](#variants-that-apply-to-most-screens)
 - [The admin page](#the-admin-page)
@@ -518,6 +519,43 @@ network the phone's request arrived over. Top priority of every screen, for
 |---|---|---|
 | ![Connecting](docs/screens/connecting.png) | ![No data](docs/screens/no_data.png) | ![No games](docs/screens/no_games.png) |
 | `Hockey CONNECTING`: before the first successful score fetch. | `NO DATA` / `CHECK NETWORK`: the last good poll is over 15 minutes old. | `NO GAMES`: nothing to show and the idle clock is off. |
+
+## Alert pop-ins
+
+An *alert* is a few words and an icon that something else (Home Assistant, a printer, a doorbell)
+asks the board to show. It is not a screen of its own: it slides over whatever is up, holds a few
+seconds and slides away, like the red-zone marker, so it is noticed without taking the game from you.
+How it looks depends on what is on the panel when it arrives:
+
+- **Over a live game: a band along the bottom.** The score, the logos and the field stay readable;
+  only the status line is covered for a moment. Icon on the left, the words beside it (a title in the
+  alert's colour when both fit).
+- **Over anything else: the whole panel as a card.** The clock, the idle screens, a countdown or a
+  held final have nothing to protect, so the alert takes the board, with the icon doubled beside the
+  title and words.
+
+| | |
+|---|---|
+| ![Band over a live game](docs/screens/alert_band_success.png) | ![A failure band with a title](docs/screens/alert_band_error.png) |
+| The band over a live game: `success`, a check mark in green. | A title and text together: `error`, a cross in red. |
+| ![Card over the clock](docs/screens/alert_card_clock.png) | ![Card over the idle board](docs/screens/alert_card_doorbell.png) |
+| The card over the idle clock, with a title. | The card with no title: `doorbell`. |
+
+The kind of alert (a **profile**) decides its icon, colour, how long it holds and what it sounds
+like: `default`, `info`, `success`, `warning`, `error` and `doorbell` ship with the board, and
+`[[alerts.profiles]]` rows in `scoreboard.toml` add your own or replace one (`name`, `icon` out of
+`check warning error info printer bell door washer heart star`, `color` as `#rrggbb`, `seconds`
+2-15, `sound`, `night_mode`). `[alerts] enabled = false` switches the whole feature off.
+
+- A goal, a penalty, the three stars and the Wi-Fi setup screens are never covered; an alert that
+  arrives during one waits for it to end, and one that waits longer than its time-to-live (two
+  minutes by default) is dropped rather than shown late.
+- Alerts show one at a time, in order (at most five wait); a new one with the same `id` replaces
+  its earlier self, so a progress message can update in place.
+- In the night-mode window an alert is held back unless its profile sets `night_mode = true`; a
+  board that is dimmed to nothing shows none.
+- The text is capitals, digits and a little punctuation, up to 22 characters (16 for a title);
+  anything else is rejected with a reason rather than drawn wrong.
 
 ## Holiday decorations
 

@@ -1247,6 +1247,35 @@ screens are 128px only).
   (the Idle rotation, Important dates and Stock ticker cards, moved off Home) has the "Stock ticker" card (`StocksCard`), which holds a new row back until it has a symbol and offers "Add to rotation" when the
   rotation lacks a `stocks` row, as the dates card does.
 
+## Alert pop-ins (epic #654, design in `docs/integrations-design.md`)
+
+Anything that hands the board an `AlertMessage` (`ScoreboardApp.submit_alert`, thread-safe: it only
+queues; `tick()` drains on the render thread) gets a short **overlay**, not a scene: drawn after the
+scene like the holiday art and the streaker (`_draw_scene` -> `alert_overlay.draw`), by the owner's
+call "like the red-zone indication: pops in fast, not annoying". The presentation is decided when an
+alert *starts* and held: **`band`** (bottom 11 rows) over a live game, **`card`** (whole panel) over
+anything else (`_alert_live_game`). Never over `NO_OVERLAY_SCENES` (a goal, penalty, three stars, the
+Wi-Fi screens): a waiting alert waits, its ttl running; one already showing just isn't drawn.
+
+- **`alerts.py` is the whole rule set and is pure** (also what the Android `Engine` uses): `parse_message`
+  / `decode_payload` (strict about known fields, reject whole with a reason; unknown keys ignored;
+  text is capitals + `TEXT_CHARS`, 22 chars, title 16), `AlertProfile` / `DEFAULT_PROFILES` /
+  `parse_profiles` (forgiving, like the rest of the loader), `AlertManager` (one at a time, queue cap 5,
+  same `id` replaces, ttl drops the unseen, night-mode window drops those whose profile has no
+  `night_mode`), `RateLimiter` (for the bridge), the slide timeline (`shown_fraction`, `is_sliding`).
+- **A message names a profile; icon, colour, hold and sound come from it.** A sender can override icon
+  and colour but never the sound, so nothing remote can pick a file or fire the goal horn. An unknown
+  profile falls back to `default`, logged. `[[alerts.profiles]]` rows replace a shipped one of the same
+  name; `[alerts] enabled` is the switch.
+- **Drawing** (`display/alert_overlay.py`, icons in `display/alert_icons.py`) is a pure function of age,
+  clipped, and draws text only once the shape has settled (`DrawText` runs in C++ on the real panel and
+  can't be clipped). Slides are `SLIDE_SECONDS` (0.25) each; `_alert_animating` holds the fast loop only
+  for those, and the Live view waits for it (the alert's uid and presentation are in the snapshot key).
+- A blank board (night mode at `dim_brightness = 0`) drops non-opt-in alerts instead of holding them to
+  pop in stale at dawn. Demo steps carry `DemoStep.alert = (profile, title, text)`; `screens.md` has the
+  section, images are `docs/screens/alert_*.png`.
+- Not verified on hardware (#4, #663): the slide's cost at 20fps on a Pi 4.
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;

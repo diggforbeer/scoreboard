@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import tomlkit
 
+from .alerts import AlertProfile, parse_profiles
 from .display.holiday import DEFAULT_THEMES, HOLIDAY_NAMES
 from .display.teams import TEAM_COLORS
 from .football.teams import COLLEGE_SLOTS, NIGHT_SLOTS, is_slot_entry
@@ -492,6 +493,18 @@ class StocksConfig:
             self.refresh_seconds, REFRESH_MIN, REFRESH_MAX, REFRESH_DEFAULT
         )
         self.speed = clamp(self.speed, SPEED_MIN, SPEED_MAX, SPEED_DEFAULT)
+
+
+@dataclass(slots=True)
+class AlertsConfig:
+    """Alert pop-ins (``alerts.py``, epic #654): the switch and the owner's own profiles.
+
+    ``profiles`` are the ``[[alerts.profiles]]`` rows, laid over the shipped ones by name
+    (``alerts.profiles_by_name``); a bad row is dropped with a warning, never fatal.
+    """
+
+    enabled: bool = True
+    profiles: list[AlertProfile] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -1027,6 +1040,7 @@ class Settings:
     dates: list[ImportantDate] = field(default_factory=list)
     #: The stock ticker's symbols and pacing (``[stocks]``).
     stocks: StocksConfig = field(default_factory=StocksConfig)
+    alerts: AlertsConfig = field(default_factory=AlertsConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     status: StatusServerConfig = field(default_factory=StatusServerConfig)
     wifi_setup: WifiSetupConfig = field(default_factory=WifiSetupConfig)
@@ -1068,6 +1082,7 @@ class Settings:
             rotation=_parse_rotation(raw.get("rotation", [])),
             dates=parse_dates(raw.get("dates", [])),
             stocks=_build(StocksConfig, raw.get("stocks", {}), "stocks"),
+            alerts=_alerts_config(raw.get("alerts", {})),
             audio=_build(AudioConfig, raw.get("audio", {}), "audio"),
             status=_build(StatusServerConfig, raw.get("status", {})),
             wifi_setup=_build(WifiSetupConfig, raw.get("wifi_setup", {})),
@@ -1190,6 +1205,7 @@ class Settings:
         self.rotation = reloaded.rotation
         self.dates = reloaded.dates
         self.stocks = reloaded.stocks
+        self.alerts = reloaded.alerts
         self.audio = reloaded.audio
         self.status = reloaded.status
         self.wifi_setup = reloaded.wifi_setup
@@ -1262,6 +1278,14 @@ def _build(cls: type, raw: dict[str, Any], section: str = "") -> Any:
         else:
             log.warning("Ignoring unknown config key %r in [%s]", key, cls.__name__)
     return cls(**kwargs)
+
+
+def _alerts_config(raw: dict[str, Any]) -> AlertsConfig:
+    """``[alerts]``: the scalars through ``_build``, the profile rows through ``parse_profiles``."""
+    rest = {k: v for k, v in raw.items() if k != "profiles"}
+    config = _build(AlertsConfig, rest, "alerts")
+    config.profiles = parse_profiles(raw.get("profiles", []))
+    return config
 
 
 def _wifi_config(raw: dict[str, Any]) -> WifiConfig:

@@ -129,6 +129,9 @@ class DemoStep(NamedTuple):
     #: A streaker (#333) -- ``happy`` or ``mopey`` -- to start on its lap as the step starts,
     #: in the favourite's jersey.
     streaker: str | None = None
+    #: An alert pop-in (#655) to start as the step starts: ``(profile, title, text)``. It slides
+    #: over the step's scene, as the band over a live game and as the card over anything else.
+    alert: tuple[str, str, str] | None = None
 
 
 def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
@@ -438,6 +441,27 @@ def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
             {},
         ),
         ("wifi_join_failed", Scene("wifi_join", wifi_join_status="failed"), {}),
+        # Alert pop-ins (#655): the band over a live game, the card over anything else.
+        (
+            "alert_band_success",
+            Scene("game", live),
+            {"alert": ("success", "", "PRINT DONE: BENCHY")},
+        ),
+        (
+            "alert_band_error",
+            Scene("game", live),
+            {"alert": ("error", "PRINT FAILED", "SPAGHETTI")},
+        ),
+        (
+            "alert_card_clock",
+            Scene("clock"),
+            {"alert": ("success", "PRINT DONE", "BENCHY")},
+        ),
+        (
+            "alert_card_doorbell",
+            Scene("no_games"),
+            {"alert": ("doorbell", "", "FRONT DOOR")},
+        ),
     ]
     return [DemoStep(scene, name=name, **options) for name, scene, options in steps]
 
