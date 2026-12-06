@@ -7,6 +7,7 @@ import dataclasses
 import json
 import logging
 import math
+import queue
 import random
 import re
 import signal
@@ -22,9 +23,11 @@ from typing import TYPE_CHECKING, Any
 
 import qrcode
 
+from . import alerts as alerts_mod
 from . import april_fools, blowout, college_picker
 from . import stocks as stocks_mod
 from .admin_server import AdminServer
+from .alerts import AlertManager, AlertMessage, Showing, profiles_by_name
 from .audio import GoalHornPlayer
 from .brightness import lux_to_brightness
 from .button import Button
@@ -44,7 +47,7 @@ from .config import (
     screen_sport,
 )
 from .delay import DelayQueue
-from .display import goal_light
+from .display import alert_overlay, goal_light
 from .display import penalty as penalty_screen
 from .display.college_idle import COLLEGE_DRAWERS
 from .display.fonts import FontSet
@@ -279,6 +282,10 @@ def demo_step_seconds(step: DemoStep, panel_width: int) -> float:
     """How long a demo step stays up: ``DEMO_SCENE_SECONDS``, or a streaker's whole lap."""
     if step.streaker:
         return max(DEMO_SCENE_SECONDS, lap_seconds(step.streaker, panel_width) + 0.5)
+    if step.alert:
+        profile = alerts_mod.profiles_by_name(()).get(step.alert[0])
+        hold = profile.seconds if profile is not None else alerts_mod.SECONDS_DEFAULT
+        return max(DEMO_SCENE_SECONDS, alerts_mod.total_seconds(hold) + 1.0)
     return DEMO_SCENE_SECONDS
 
 
@@ -613,6 +620,14 @@ class ScoreboardApp:
         self._streaker_run: tuple[str, float] | None = None
         self._streaker_animating = False
         self._demo_streaker: tuple[str, float] | None = None
+        #: Alert pop-ins (#655). ``alerts`` is the queue (render thread only); ``_alert_inbox``
+        #: is how other threads (the MQTT bridge, #656) hand it a message. ``_alert_animating`` is
+        #: whether the last frame's alert was sliding, which is what speeds the loop up;
+        #: ``_demo_alert`` is the demo step's own alert, started with the step.
+        self.alerts = AlertManager(self.monotonic)
+        self._alert_inbox: queue.SimpleQueue[AlertMessage] = queue.SimpleQueue()
+        self._alert_animating = False
+        self._demo_alert: Showing | None = None
         self._demo_drawing = False
         #: The demo step being drawn is a college one (#559): the demo's FBS directory and logos.
         self._demo_college = False
@@ -746,6 +761,7 @@ class ScoreboardApp:
         """
         now = self.monotonic()
         self._apply_cache_clears()
+        self._drain_alerts()
         self.fetcher.drain()
         if self._poll_asap:
             self._poll_asap = False
@@ -779,6 +795,7 @@ class ScoreboardApp:
             or self._fb_animating
             or self._penalty_animating
             or self._egg_animating
+            or self._alert_animating
         )
         return ANIMATION_FRAME_INTERVAL if animating else FRAME_INTERVAL
 
@@ -809,6 +826,7 @@ class ScoreboardApp:
                 self._start_demo_goal(step)
                 self._start_demo_penalty(step)
                 self._start_demo_streaker(step)
+                self._start_demo_alert(step)
                 if step.scroll_seconds:
                     self._play_scrolling_demo_step(step.scene, step.scroll_seconds)
                     continue
@@ -818,6 +836,7 @@ class ScoreboardApp:
                     or step.animate_goal
                     or step.animate_penalty
                     or step.streaker
+                    or step.alert
                 ):
                     self._play_animated_demo_step(step.scene, self._demo_step_seconds(step))
                     continue
@@ -1138,6 +1157,7 @@ class ScoreboardApp:
             self._start_demo_shootout(step)
             self._start_demo_goal(step)
             self._start_demo_streaker(step)
+            self._start_demo_alert(step)
             self._demo_scene = step.scene
         self._demo_drawing = True
         try:
@@ -2389,6 +2409,83 @@ class ScoreboardApp:
 
     def _football_scene(self) -> bool:
         return self._sport in FOOTBALL_SPORTS and self._fb() is not None
+
+    # -- alert pop-ins (#655) ------------------------------------------------
+
+    def submit_alert(self, message: AlertMessage) -> None:
+        """Hand the board an alert from any thread (the MQTT bridge, #656). It is queued on the
+        render thread's next ``tick()``; the caller has already validated it
+        (``alerts.parse_message``)."""
+        self._alert_inbox.put(message)
+
+    def _drain_alerts(self) -> None:
+        """Move what other threads submitted into the queue. Render thread only."""
+        self.alerts.profiles = profiles_by_name(self.settings.alerts.profiles)
+        while True:
+            try:
+                message = self._alert_inbox.get_nowait()
+            except queue.Empty:
+                return
+            if not self.settings.alerts.enabled:
+                log.info("Alerts are switched off; ignoring %r", message.text)
+                continue
+            alert = self.alerts.submit(message)
+            log.info("Alert queued: %s %r (%s)", alert.profile, alert.text, alert.source or "-")
+
+    @staticmethod
+    def _alert_live_game(scene: Scene) -> bool:
+        """Is a live game what the scene shows? Then an alert is the quiet band over it, else the
+        full-screen card (``docs/integrations-design.md`` 4.2)."""
+        if scene.kind == "intermission":
+            return True
+        if scene.kind == "game":
+            return scene.game is not None and scene.game.is_live
+        if scene.kind == "fb_scores":
+            return scene.fb_game is not None and scene.fb_game.is_live
+        return scene.kind in (
+            "fb_field",
+            "fb_halftime",
+            "fb_play",
+            "fb_playtext",
+            "fb_event",
+            "fb_redzone",
+        )
+
+    def _alert_for_frame(self, scene: Scene) -> Showing | None:
+        """The alert to draw over this frame, or ``None``. Advances the queue.
+
+        One that is already showing stays while a scene that forbids overlays (a goal, a QR code)
+        passes; it simply isn't drawn, and a new one waits for such a scene to end.
+        """
+        if self._demo_drawing:
+            demo = self._demo_alert
+            if demo is None or demo.age(self.monotonic()) >= alerts_mod.total_seconds(
+                demo.alert.seconds
+            ):
+                return None
+            return demo
+        if not self.settings.alerts.enabled:
+            self.alerts.clear()
+            return None
+        showing = self.alerts.advance(
+            can_show=scene.kind not in NO_OVERLAY_SCENES,
+            live_game=self._alert_live_game(scene),
+            night=self._night_mode_active(),
+        )
+        if scene.kind in NO_OVERLAY_SCENES:
+            return None
+        return showing
+
+    def _start_demo_alert(self, step: DemoStep) -> None:
+        """Start a step's alert as the step starts (#655): ``(profile, title, text)``."""
+        if step.alert is None:
+            self._demo_alert = None
+            return
+        profile, title, text = step.alert
+        manager = AlertManager(self.monotonic, profiles_by_name(()))
+        alert = manager.resolve(AlertMessage(text, profile, title))
+        presentation = alerts_mod.BAND if self._alert_live_game(step.scene) else alerts_mod.CARD
+        self._demo_alert = Showing(alert, self.monotonic(), presentation)
 
     # -- three stars (#156) -------------------------------------------------
 
@@ -4198,7 +4295,11 @@ class ScoreboardApp:
             self._begin_frame(("blank", self._applied_brightness))
             self.canvas.Clear()
             self.swap_canvas()
+            # Nobody sees alerts on a blank board: those that don't opt in are dropped, not held
+            # to pop in stale when the window ends (#655).
+            self.alerts.advance(can_show=False, live_game=False, night=True)
             self._overlay_animating = self._streaker_animating = False
+            self._alert_animating = False
             self._shootout_animating = False
             self._goal_animating = self._goal_building = self._fb_animating = False
             self._penalty_animating = self._penalty_building = False
@@ -4245,6 +4346,7 @@ class ScoreboardApp:
             or self._goal_building
             or self._fb_animating
             or self._penalty_building
+            or self._alert_animating
         ):
             return
         mirror.requested = False
@@ -4354,8 +4456,18 @@ class ScoreboardApp:
             scene = self._april_fools_scene(scene)
         if scene.kind == "game":
             scene = dataclasses.replace(scene, game=self.with_situation(scene.game))
+        alert = self._alert_for_frame(scene)
+        self._alert_animating = alert is not None and alerts_mod.is_sliding(
+            alert.age(self.monotonic()), alert.alert.seconds
+        )
         self._begin_frame(
-            (scene, favourite, self.renderer.logos is not None, self._applied_brightness)
+            (
+                scene,
+                favourite,
+                self.renderer.logos is not None,
+                self._applied_brightness,
+                (alert.alert.uid, alert.presentation) if alert is not None else None,
+            )
         )
         if scene.kind == "game":
             game = scene.game
@@ -4483,6 +4595,14 @@ class ScoreboardApp:
             r.draw_message(self.canvas, "NO GAMES")
         self._draw_holiday_overlay(scene, favourite)
         self._streaker_animating = self._streaker_frame(scene, favourite)
+        if alert is not None:
+            alert_overlay.draw(
+                self.renderer,
+                self.canvas,
+                alert.alert,
+                alert.presentation,
+                alert.age(self.monotonic()),
+            )
         self.swap_canvas()
 
     def _shootout_frame_ages(self, game: Game) -> dict[int, float]:
