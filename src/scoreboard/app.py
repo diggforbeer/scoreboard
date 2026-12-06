@@ -2117,12 +2117,21 @@ class ScoreboardApp:
         if self.button is None:
             return
         if self.button.consume_short_press():
-            minutes = self.settings.button.mute_minutes
-            self._horn_muted_until = self.monotonic() + minutes * 60
-            log.info("Button: goal horn muted for %g minutes", minutes)
+            if self.alerts.showing is not None:
+                # An alert is up: the press ends it and its sound, once, and is not a mute (#657).
+                self.alerts.dismiss()
+                self.horn.stop()
+                log.info("Button: alert dismissed")
+            else:
+                self._mute_horn()
         if self.button.consume_long_press():
             log.info("Button: forcing next rotation")
             self.advance()
+
+    def _mute_horn(self) -> None:
+        minutes = self.settings.button.mute_minutes
+        self._horn_muted_until = self.monotonic() + minutes * 60
+        log.info("Button: goal horn muted for %g minutes", minutes)
 
     # -- goal detail (#122 phase 2) ---------------------------------------
 
@@ -2471,7 +2480,8 @@ class ScoreboardApp:
             except queue.Empty:
                 return
             if isinstance(message, _Dismiss):
-                self.alerts.dismiss(message.ident)
+                if self.alerts.dismiss(message.ident) is not None:
+                    self.horn.stop()
                 continue
             if not self.settings.alerts.enabled:
                 log.info("Alerts are switched off; ignoring %r", message.text)
@@ -2519,9 +2529,17 @@ class ScoreboardApp:
             live_game=self._alert_live_game(scene),
             night=self._night_mode_active(),
         )
+        for started in self.alerts.pop_started():
+            self._play_alert_sound(started)
         if scene.kind in NO_OVERLAY_SCENES:
             return None
         return showing
+
+    def _play_alert_sound(self, alert: alerts_mod.Alert) -> None:
+        """The sound of an alert that just began showing (#657). Deliberately not behind the goal
+        horn's button mute: that mute is for the game, an alert is something the owner asked for."""
+        if alert.sound != alerts_mod.SOUND_NONE:
+            self.horn.play_alert(alert.sound)
 
     def _start_demo_alert(self, step: DemoStep) -> None:
         """Start a step's alert as the step starts (#655): ``(profile, title, text)``."""

@@ -1767,10 +1767,14 @@ def test_admin_page_save_concurrent_with_reload_does_not_raise(fake_backend, gam
 class RecordingHorn:
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.stops = 0
 
     def play(self) -> bool:
         self.calls.append("horn")
         return True
+
+    def stop(self) -> None:
+        self.stops += 1
 
 
 DEMO_NOW = datetime(2026, 10, 14, 23, 0, tzinfo=UTC)
