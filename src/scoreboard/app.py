@@ -940,6 +940,7 @@ class ScoreboardApp:
             utc_now=self.clock,
             wide=lambda: self.renderer.width >= 128,
             on_sound=self._on_football_sound,
+            on_opponent_score=self._on_football_opponent_score,
         )
 
     def _on_football_sound(self, event: FbEvent) -> None:
@@ -951,6 +952,15 @@ class ScoreboardApp:
             log.info("Sounds muted by button press; not playing the football sound")
             return
         self.horn.play_football(event.team, kind)
+
+    def _on_football_opponent_score(self, team: str) -> None:
+        """The favourite's opponent scored a touchdown or field goal: the "wah wah" (never the ding,
+        which is for a followed team). Sound only; the button mute and ``[audio] wah_wah`` apply."""
+        log.info("Football opponent score: %s", team)
+        if self._horn_muted():
+            log.info("Sounds muted by button press; not playing the wah wah")
+            return
+        self.horn.play_wah_wah()
 
     def current_mode(self) -> str:
         """``hockey`` or ``football``: the one place that says which sport is running (#346)."""

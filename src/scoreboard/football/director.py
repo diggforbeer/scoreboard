@@ -159,7 +159,11 @@ class Director:
         timings: Callable[[], Timings] | None = None,
         stats: Callable[[int], object | None] = lambda _game_id: None,
         on_sound: Callable[[Event], None] | None = None,
+        on_opponent_score: Callable[[str], None] | None = None,
     ) -> None:
+        #: Called with the scoring team when the favourite's opponent scores a touchdown or made
+        #: field goal: the "wah wah" (it has no screen, so it is not an ``Event``).
+        self._on_opponent_score = on_opponent_score
         #: Called with each celebration that carries a sound (``Event.sound``: the lead team's
         #: touchdown or made field goal, #517) the moment it is detected, whatever is on screen.
         self._on_sound = on_sound
@@ -344,6 +348,10 @@ class Director:
                 return []
             self._last_break[game.id] = key
         events = self.detector.on_shown(game, shown)
+        opponents = self.detector.take_opponent_scores()
+        if self._on_opponent_score is not None:
+            for team in opponents:
+                self._on_opponent_score(team)
         if self._on_sound is not None:
             for event in events:
                 if event.sound:

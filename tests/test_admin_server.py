@@ -156,7 +156,7 @@ def test_sends_the_current_audio_config_on_connect(app_dir, config_path):
             "device": "hw:1,0",
             "horn_dir": "",
             "volume": 100,
-            "wah_wah": False,
+            "wah_wah": True,
             "ding": True,
         },
     }

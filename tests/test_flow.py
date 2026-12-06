@@ -2432,3 +2432,12 @@ def test_a_football_touchdown_and_field_goal_play_their_own_sounds_unless_muted(
     app._horn_muted_until = app.monotonic() + 3600
     app._on_football_sound(Touchdown(**common))
     assert len(app.horn.football_calls) == 2
+
+
+def test_a_football_opponent_score_plays_the_wah_wah_unless_muted(day):
+    app, _clock, _client = day
+    app._on_football_opponent_score("WSH")
+    assert app.horn.wah_wah_calls == 1
+    app._horn_muted_until = app.monotonic() + 3600
+    app._on_football_opponent_score("WSH")
+    assert app.horn.wah_wah_calls == 1

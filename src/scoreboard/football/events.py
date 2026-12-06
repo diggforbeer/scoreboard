@@ -138,6 +138,14 @@ class EventDetector:
         self._football = football
         self._scores: dict[int, tuple[int, int]] = {}
         self._toss_done: set[int] = set()
+        #: Teams that scored a touchdown or made field goal against the favourite since the last
+        #: ``take_opponent_scores``: the "wah wah" (not an event, as that score gets no screen).
+        self._opponent_scores: list[str] = []
+
+    def take_opponent_scores(self) -> list[str]:
+        """The favourite's opponents that scored since the last call, oldest first."""
+        out, self._opponent_scores = self._opponent_scores, []
+        return out
 
     # -- seeding -----------------------------------------------------------
 
@@ -212,6 +220,14 @@ class EventDetector:
                 continue
             if delta > 0:
                 scored = True
+                favourite = cfg.favourite_team
+                if (
+                    favourite
+                    and game.involves(favourite)
+                    and side.abbrev != favourite
+                    and (play.is_touchdown or play.kind == PlayKind.FIELD_GOAL_GOOD)
+                ):
+                    self._opponent_scores.append(side.abbrev)
                 event = self._score(game, play, side.abbrev, delta, before, cfg)
                 if event is not None:
                     out.append(event)

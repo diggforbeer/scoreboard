@@ -205,7 +205,7 @@ enabled = true
 device = ""                 # ALSA device, e.g. "plughw:1,0"; empty = aplay's default
 horn_dir = ""                # override the search path for {ABBR}.wav horn files
 ding = true                  # "ding" when one of your lower-ranked teams scores in a live game
-wah_wah = false              # sad-trombone "wah wah" when the other team scores (live game, favourite only)
+wah_wah = true               # sad-trombone "wah wah" when the other team scores (hockey goal, football touchdown or field goal; favourite's game only)
 
 [wifi]
 ssid = ""                    # leave empty if you're using wired ethernet instead

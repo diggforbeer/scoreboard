@@ -434,8 +434,8 @@ class AudioConfig:
     #: upper end).
     volume: int = 100
     #: Play a sad-trombone "wah wah" when the opponent scores in the
-    #: favourite's live game (#307). Off by default: not everyone wants it.
-    wah_wah: bool = False
+    #: favourite's live game (#307; football's touchdowns and field goals too, #517).
+    wah_wah: bool = True
     #: Play a "ding" when a followed (a lower-ranked) team scores in a live game
     #: (#311). On by default: it does nothing without a second ranked team.
     ding: bool = True

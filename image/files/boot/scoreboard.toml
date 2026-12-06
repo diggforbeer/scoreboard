@@ -175,10 +175,10 @@ device = ""
 horn_dir = ""
 
 # Play a short synthesized "wah wah, wah, waaah" when the team playing your
-# favourite scores in a live game. Off by default. Follows the broadcast delay,
+# favourite scores in a live game (hockey goal, football touchdown or field goal). On by default. Follows the broadcast delay,
 # the volume and the button mute. Drop a _wah_wah.wav into the horn directory
 # (or the admin page's upload folder) to replace it.
-wah_wah = false
+wah_wah = true
 
 # Play a short synthesized "ding" when a lower-ranked team of yours scores
 # in a live game, whether or not your favourite is playing. On by default; it

@@ -282,3 +282,25 @@ def test_an_opponents_or_ordinary_play_calls_no_sound_hook():
     )
     rig.run()
     assert heard == []
+
+
+def test_the_favourites_opponent_scoring_calls_the_wah_wah_hook_not_the_sound_hook():
+    womp, sound = [], []
+    rig = started(make_play(1, "rush", off="WSH"))
+    rig.director._on_opponent_score = womp.append
+    rig.director._on_sound = sound.append
+    rig.poll(
+        make_play(1, "rush", off="WSH"),
+        make_play(3, "rush_td_pat", score=(7, 0), off="WSH"),
+    )
+    rig.run()
+    assert womp == ["WSH"] and sound == []
+
+
+def test_the_favourites_own_touchdown_is_not_a_wah_wah():
+    womp = []
+    rig = started(make_play(1, "rush", off="WSH"))
+    rig.director._on_opponent_score = womp.append
+    rig.poll(make_play(1, "rush", off="WSH"), td(2))
+    rig.run()
+    assert womp == []
