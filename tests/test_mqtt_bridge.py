@@ -123,6 +123,7 @@ def test_connecting_subscribes_and_announces_online_retained():
     assert topics == [
         "scoreboard/scoreboard-ab12/alert/set",
         "scoreboard/scoreboard-ab12/alert/dismiss",
+        "scoreboard/scoreboard-ab12/cmd/mute",
     ]
     assert h.client.published[-1] == ("scoreboard/scoreboard-ab12/availability", "online", 1, True)
 
@@ -277,3 +278,27 @@ def test_the_real_default_factory_builds_a_paho_v2_client():
 
     client = _default_client_factory("scoreboard-test")
     assert hasattr(client, "connect_async") and hasattr(client, "loop_start")
+
+
+def test_a_mute_command_is_handed_on_trimmed_and_a_reconnect_asks_for_a_re_announce():
+    seen: list[tuple[str, str]] = []
+    h = Harness()
+    h.bridge._command = lambda name, payload: seen.append((name, payload))
+    assert h.bridge.take_announce() is False
+    h.connect()
+    h.send("cmd/mute", b" ON\n")
+    assert seen == [("mute", "ON")]
+    assert h.bridge.take_announce() is True
+    assert h.bridge.take_announce() is False, "once per connect"
+    h.client.on_disconnect(h.client, None, {}, Reason(), None)
+    h.client.on_connect(h.client, None, {}, Reason(), None)
+    assert h.bridge.take_announce() is True
+
+
+def test_publish_absolute_reaches_outside_the_base_topic_only_when_connected():
+    h = Harness()
+    h.bridge.start()
+    assert h.bridge.publish_absolute("homeassistant/x/config", "{}") is False
+    h.client.on_connect(h.client, None, {}, Reason(), None)
+    assert h.bridge.publish_absolute("homeassistant/x/config", "{}") is True
+    assert h.client.published[-1] == ("homeassistant/x/config", "{}", 1, True)

@@ -518,8 +518,10 @@ class MqttConfig:
     username: str = ""
     password: str = ""
     tls: bool = False
-    #: Home Assistant's discovery prefix (used by #659).
+    #: Home Assistant's discovery prefix (#659).
     discovery_prefix: str = "homeassistant"
+    #: Publish the discovery config (the board appears as a device in Home Assistant).
+    discovery: bool = True
     #: Overrides ``scoreboard/<hostname>`` as the base of every topic.
     base_topic: str = ""
 
