@@ -2542,6 +2542,19 @@ class ScoreboardApp:
         (``alerts.parse_message``)."""
         self._alert_inbox.put(message)
 
+    def _integrations_live(self) -> dict[str, Any]:
+        """The Integrations tab's live half (#660), read from the admin thread: the MQTT line and
+        a copy of the last events sent (the bus only ever inserts and trims a list)."""
+        return {"mqtt_status": self._mqtt_status(), "recent": list(self.events.recent)}
+
+    def _admin_test_alert(self, fields: dict[str, Any]) -> str | None:
+        """Queue a "Send test alert" from the admin page; the reason it was refused, or ``None``."""
+        try:
+            self.submit_alert(alerts_mod.parse_message(fields))
+        except alerts_mod.AlertError as exc:
+            return str(exc)
+        return None
+
     def dismiss_alert(self, ident: str | None = None) -> None:
         """Ask for the showing alert (or every one with ``ident``) to end, from any thread."""
         self._alert_inbox.put(_Dismiss(ident))
@@ -3664,6 +3677,8 @@ class ScoreboardApp:
             cache_clearer=self.request_cache_clear,
             college_source=college_picker.fetch_table,
             college_cache=college_picker.CACHE_FILE,
+            integrations=self._integrations_live,
+            alert_submitter=self._admin_test_alert,
         )
 
     def _set_admin_yield(self, yielded: bool) -> None:

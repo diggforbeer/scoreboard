@@ -280,7 +280,9 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
+from . import alerts as alerts_mod
 from . import college_picker, updater
+from . import events as events_mod
 from . import stocks as stocks_mod
 from .audio import (
     ALERT_SOUND_RE,
@@ -413,6 +415,11 @@ DEMO_SETTER: Callable[[bool], None] | None = None
 #: The Cache tab's two hooks (see ``cache_view``): what is cached, and clearing a scope of it.
 CACHE_ITEMS: Callable[[], list[dict[str, Any]]] | None = None
 CACHE_CLEARER: Callable[[str], bool] | None = None
+
+#: Set by AdminServer.start() (#660): the board's live integration state (the MQTT line and the
+#: recent events), and the way to hand it a test alert. ``None`` with no live board.
+INTEGRATIONS_PROVIDER: Callable[[], dict[str, Any]] | None = None
+ALERT_SUBMITTER: Callable[[dict[str, Any]], str | None] | None = None
 #: A goal horn can run to 30 seconds (``audio_normalize.MAX_SECONDS``): 8 MB holds that even as a
 #: WAV, and still protects the SD card from an accidental multi-minute file (#193).
 HORN_MAX_BYTES = 8 * 1024 * 1024
@@ -657,6 +664,71 @@ def _rotation_payload(settings: Settings) -> dict[str, object]:
         "type": "config",
         "section": "rotation",
         "data": [dataclasses.asdict(entry) for entry in settings.rotation],
+    }
+
+
+def _integrations_live() -> dict[str, Any]:
+    """What only the running board knows: the MQTT line and the last events sent."""
+    live = INTEGRATIONS_PROVIDER() if INTEGRATIONS_PROVIDER is not None else {}
+    return {"mqtt_status": live.get("mqtt_status", ""), "recent": live.get("recent", [])}
+
+
+def _integrations_payload(settings: Settings) -> dict[str, object]:
+    """The Integrations tab (#660): broker, alert profiles and event switches in one message.
+
+    The broker password is never sent, only whether one is set. ``profiles`` is the effective list
+    (shipped rows with the owner's laid over them); ``custom`` marks a row the owner has written.
+    """
+    mqtt = settings.mqtt
+    shipped = {p.name for p in alerts_mod.DEFAULT_PROFILES}
+    own = {p.name: p for p in settings.alerts.profiles}
+    effective = alerts_mod.profiles_by_name(settings.alerts.profiles)
+    return {
+        "type": "config",
+        "section": "integrations",
+        "data": {
+            "mqtt": {
+                "enabled": mqtt.enabled,
+                "host": mqtt.host,
+                "port": mqtt.port,
+                "username": mqtt.username,
+                "password_set": bool(mqtt.password),
+                "tls": mqtt.tls,
+                "discovery": mqtt.discovery,
+                "discovery_prefix": mqtt.discovery_prefix,
+                "base_topic": mqtt.base_topic,
+            },
+            "events": {
+                "enabled": settings.integrations.enabled,
+                "lead_only": settings.integrations.lead_only,
+                "disabled": list(settings.integrations.disabled),
+            },
+            "alerts": {
+                "enabled": settings.alerts.enabled,
+                "profiles": [
+                    {
+                        "name": p.name,
+                        "icon": p.icon,
+                        "color": events_mod.color_hex(p.color),
+                        "seconds": p.seconds,
+                        "sound": p.sound,
+                        "night_mode": p.night_mode,
+                        "shipped": p.name in shipped,
+                        "custom": p.name in own,
+                    }
+                    for p in effective.values()
+                ],
+            },
+            "live": _integrations_live(),
+        },
+        "available": {
+            "events": list(events_mod.EVENTS),
+            "icons": list(alerts_mod.ICONS),
+            "seconds": [alerts_mod.SECONDS_MIN, alerts_mod.SECONDS_MAX],
+            "profiles_max": alerts_mod.PROFILES_MAX,
+            "text_max": alerts_mod.TEXT_MAX,
+            "title_max": alerts_mod.TITLE_MAX,
+        },
     }
 
 
@@ -1073,6 +1145,13 @@ async def _send_stocks_config(
 ) -> None:
     settings = settings or Settings.load(CONFIG_PATH)
     await connection.send(json.dumps(_stocks_payload(settings)))
+
+
+async def _send_integrations_config(
+    connection: ServerConnection, settings: Settings | None = None
+) -> None:
+    settings = settings or Settings.load(CONFIG_PATH)
+    await connection.send(json.dumps(_integrations_payload(settings)))
 
 
 async def _send_snapshot(connection: ServerConnection) -> None:
@@ -1672,6 +1751,9 @@ _SEND_AFTER_SAVE = {
     "teams": _send_teams_config,
     "dates": _send_dates_config,
     "stocks": _send_stocks_config,
+    "mqtt": _send_integrations_config,
+    "integrations": _send_integrations_config,
+    "alerts": _send_integrations_config,
 }
 
 
@@ -1700,6 +1782,113 @@ def _coerce_teams(data: object) -> list[dict[str, str]]:
             raise ValueError(json.dumps({label: f"{sport} {team} is already in the list"}))
         entries.append(entry)
     return entries
+
+
+def _coerce_mqtt(data: object) -> dict[str, object]:
+    """Validate an ``mqtt`` save (#660). ``password`` is only written when sent non-empty (the
+    page never has the old one); ``clear_password`` removes it."""
+    if not isinstance(data, dict):
+        raise ValueError(json.dumps({"mqtt": "must be an object"}))
+    out: dict[str, object] = {}
+    for key in ("enabled", "tls", "discovery"):
+        if key in data:
+            if not isinstance(data[key], bool):
+                raise ValueError(json.dumps({key: "must be true or false"}))
+            out[key] = data[key]
+    for key, limit in (
+        ("host", 253),
+        ("username", 128),
+        ("discovery_prefix", 64),
+        ("base_topic", 128),
+    ):
+        if key in data:
+            value = data[key]
+            if not isinstance(value, str) or len(value.strip()) > limit:
+                raise ValueError(json.dumps({key: f"text up to {limit} characters"}))
+            value = value.strip()
+            if key == "host" and re.search(r"[\s/]", value):
+                raise ValueError(json.dumps({key: "a host name or address, no spaces or slashes"}))
+            if key in ("discovery_prefix", "base_topic") and re.search(r"[#+\s]", value):
+                raise ValueError(json.dumps({key: "no spaces, # or +"}))
+            out[key] = value
+    if "port" in data:
+        port = data["port"]
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError(json.dumps({"port": "a whole number from 1 to 65535"}))
+        out["port"] = port
+    password = data.get("password")
+    if isinstance(password, str) and password:
+        if len(password) > 256:
+            raise ValueError(json.dumps({"password": "up to 256 characters"}))
+        out["password"] = password
+    elif data.get("clear_password") is True:
+        out["password"] = ""
+    return out
+
+
+def _coerce_integrations(data: object) -> dict[str, object]:
+    """Validate an ``integrations`` save (#660): the events switch, lead-only, and the off list."""
+    if not isinstance(data, dict):
+        raise ValueError(json.dumps({"integrations": "must be an object"}))
+    out: dict[str, object] = {}
+    for key in ("enabled", "lead_only"):
+        if key in data:
+            if not isinstance(data[key], bool):
+                raise ValueError(json.dumps({key: "must be true or false"}))
+            out[key] = data[key]
+    if "disabled" in data:
+        names = data["disabled"]
+        if not isinstance(names, list) or any(n not in events_mod.EVENTS for n in names):
+            raise ValueError(json.dumps({"disabled": "a list of known event names"}))
+        out["disabled"] = [n for n in events_mod.EVENTS if n in names]
+    return out
+
+
+def _coerce_alerts(data: object) -> dict[str, object]:
+    """Validate an ``alerts`` save (#660): the switch and the profile list. A row identical to a
+    shipped profile is not written (so the shipped one stays the shipped one); the whole list is
+    rejected on the first bad row, like ``_coerce_teams``."""
+    if not isinstance(data, dict):
+        raise ValueError(json.dumps({"alerts": "must be an object"}))
+    out: dict[str, object] = {}
+    if "enabled" in data:
+        if not isinstance(data["enabled"], bool):
+            raise ValueError(json.dumps({"enabled": "must be true or false"}))
+        out["enabled"] = data["enabled"]
+    if "profiles" in data:
+        rows = data["profiles"]
+        if not isinstance(rows, list) or len(rows) > alerts_mod.PROFILES_MAX:
+            raise ValueError(
+                json.dumps({"profiles": f"a list of at most {alerts_mod.PROFILES_MAX} profiles"})
+            )
+        shipped = {p.name: p for p in alerts_mod.DEFAULT_PROFILES}
+        seen: set[str] = set()
+        kept: list[dict[str, object]] = []
+        for i, row in enumerate(rows):
+            label = f"profile {i + 1}"
+            if not isinstance(row, dict):
+                raise ValueError(json.dumps({label: "must be an object"}))
+            try:
+                profile = alerts_mod.profile_from_mapping(row)
+            except alerts_mod.AlertError as exc:
+                raise ValueError(json.dumps({label: str(exc)})) from exc
+            if profile.name in seen:
+                raise ValueError(json.dumps({label: f"{profile.name} is already in the list"}))
+            seen.add(profile.name)
+            if shipped.get(profile.name) == profile:
+                continue
+            kept.append(
+                {
+                    "name": profile.name,
+                    "icon": profile.icon,
+                    "color": events_mod.color_hex(profile.color),
+                    "seconds": profile.seconds,
+                    "sound": profile.sound,
+                    "night_mode": profile.night_mode,
+                }
+            )
+        out["profiles"] = kept
+    return out
 
 
 def _coerce_stocks(data: object) -> dict[str, object]:
@@ -1817,6 +2006,16 @@ def _apply_hostname_change(values: object) -> None:
         apply_hostname(name)
 
 
+def _submit_test_alert(message: dict[str, Any]) -> str | None:
+    """Queue a test alert on the live board (#660); the reason it could not be, or ``None``."""
+    if ALERT_SUBMITTER is None:
+        return "no live scoreboard"
+    fields = {k: message.get(k) for k in ("profile", "title", "text") if message.get(k)}
+    fields.setdefault("text", "TEST ALERT")
+    fields["source"] = "admin page"
+    return ALERT_SUBMITTER(fields)
+
+
 async def _handle_save(connection: ServerConnection, message: dict[str, object]) -> None:
     section = message.get("section")
     try:
@@ -1846,6 +2045,12 @@ async def _handle_save(connection: ServerConnection, message: dict[str, object])
             values = _coerce_dates(message.get("data"))
         elif section == "stocks":
             values = _coerce_stocks(message.get("data"))
+        elif section == "mqtt":
+            values = _coerce_mqtt(message.get("data"))
+        elif section == "integrations":
+            values = _coerce_integrations(message.get("data"))
+        elif section == "alerts":
+            values = _coerce_alerts(message.get("data"))
         else:
             error = {"type": "error", "message": f"unknown section {section!r}"}
             await connection.send(json.dumps(error))
@@ -1897,6 +2102,8 @@ async def _handle(connection: ServerConnection) -> None:
         await _send_college_teams(connection)
         # And the stock ticker's settings, last of all.
         await _send_stocks_config(connection, settings)
+        # And the Integrations tab (#660), the last of all.
+        await _send_integrations_config(connection, settings)
         log.info("Sent initial state to %s", connection.remote_address)
         async for raw in connection:
             try:
@@ -1984,6 +2191,17 @@ async def _handle(connection: ServerConnection) -> None:
                         "data": base64.b64encode(raw).decode("ascii"),
                     }
                     await connection.send(json.dumps(reply))
+            elif msg_type == "integrations_status":
+                await connection.send(
+                    json.dumps({"type": "integrations_status", "data": _integrations_live()})
+                )
+            elif msg_type == "alert_test":
+                reason = _submit_test_alert(message)
+                if reason is None:
+                    await connection.send(json.dumps({"type": "alert_test_sent"}))
+                else:
+                    error = {"type": "error", "section": "alert_test", "message": reason}
+                    await connection.send(json.dumps(error))
             elif msg_type == "logs_subscribe":
                 await _subscribe_logs(connection)
             elif msg_type == "logs_unsubscribe":
@@ -2155,7 +2373,11 @@ class AdminServer:
         cache_clearer: Callable[[str], bool] | None = None,
         college_source: Callable[[], CollegeTable | None] | None = None,
         college_cache: Path | None = None,
+        integrations: Callable[[], dict[str, Any]] | None = None,
+        alert_submitter: Callable[[dict[str, Any]], str | None] | None = None,
     ) -> None:
+        self._integrations = integrations
+        self._alert_submitter = alert_submitter
         self._college_source = college_source
         self._college_cache = college_cache
         self._config_path = config_path
@@ -2181,7 +2403,9 @@ class AdminServer:
 
     def start(self) -> None:
         global CONFIG_PATH, SNAPSHOT_PROVIDER, DEMO_SETTER, MIRROR, CACHE_ITEMS, CACHE_CLEARER
-        global COLLEGE_SOURCE
+        global COLLEGE_SOURCE, INTEGRATIONS_PROVIDER, ALERT_SUBMITTER
+        INTEGRATIONS_PROVIDER = self._integrations
+        ALERT_SUBMITTER = self._alert_submitter
         COLLEGE_SOURCE = self._college_source
         _college_list.use_file(self._college_cache)
         CACHE_ITEMS = self._cache_items

@@ -1225,6 +1225,25 @@ class Settings:
             if table is None:
                 table = tomlkit.table()
                 doc[section] = table
+            values = dict(values)
+            if section == "alerts" and "profiles" in values:
+                # ``[[alerts.profiles]]`` is the whole new list of the owner's own rows, replaced
+                # like ``[[rotation]]``; an empty list removes the key.
+                rows = values.pop("profiles")
+                if "profiles" in table:
+                    del table["profiles"]
+                if rows:
+                    aot = tomlkit.aot()
+                    for entry in rows:
+                        row = tomlkit.table()
+                        row["name"] = entry["name"]
+                        row["icon"] = entry["icon"]
+                        row["color"] = entry["color"]
+                        row["seconds"] = entry["seconds"]
+                        row["sound"] = entry["sound"]
+                        row["night_mode"] = entry["night_mode"]
+                        aot.append(row)
+                    table["profiles"] = aot
             for key, value in values.items():
                 table[key] = value
             for key in RETIRED_KEYS.get(section, {}):

@@ -95,10 +95,10 @@ async def _serve_and_get(path):
         return await asyncio.to_thread(_get)
 
 
-async def _skip_initial(client, n=17):
+async def _skip_initial(client, n=18):
     """Drain the version/audio/scoreboard/status/panel/night_mode/wifi/
     rotation/update/horn_list/snapshot/holiday/football/football_rotation/teams/dates/
-    college_teams/stocks messages every connection opens with."""
+    college_teams/stocks/integrations messages every connection opens with."""
     for _ in range(n):
         await client.recv()
 
@@ -1275,7 +1275,8 @@ def test_watcher_broadcasts_a_changed_snapshot(app_dir, config_path, monkeypatch
                     await client.recv()  # teams, sent after that
                     await client.recv()  # dates, sent after teams
                     await client.recv()  # college_teams
-                    await client.recv()  # stocks, sent last
+                    await client.recv()  # stocks
+                    await client.recv()  # integrations, sent last
                     state["scene"] = "game"
                     second = json.loads(await asyncio.wait_for(client.recv(), timeout=2))
                     return first, second
@@ -1707,7 +1708,8 @@ def test_upload_horn_broadcasts_the_updated_list_to_the_uploading_client(
         await client.recv()  # teams
         await client.recv()  # dates
         await client.recv()  # college_teams
-        await client.recv()  # stocks, the 17th and last
+        await client.recv()  # stocks
+        await client.recv()  # integrations, the 18th and last
         await client.send(
             json.dumps({"type": "upload_horn", "team": "default", "data": _wav_b64()})
         )
@@ -1916,7 +1918,8 @@ def test_delete_horn_removes_the_file_and_broadcasts_the_updated_list(
         await client.recv()  # teams
         await client.recv()  # dates
         await client.recv()  # college_teams
-        await client.recv()  # stocks, the 17th and last
+        await client.recv()  # stocks
+        await client.recv()  # integrations, the 18th and last
         await client.send(json.dumps({"type": "delete_horn", "team": "default"}))
         ack = json.loads(await client.recv())
         after = json.loads(await client.recv())
@@ -1950,7 +1953,8 @@ def test_delete_horn_reverts_playback_to_the_shipped_default(app_dir, config_pat
         await client.recv()  # teams
         await client.recv()  # dates
         await client.recv()  # college_teams
-        await client.recv()  # stocks, the 17th and last
+        await client.recv()  # stocks
+        await client.recv()  # integrations, the 18th and last
         await client.send(json.dumps({"type": "delete_horn", "team": "default"}))
         return await client.recv()
 
@@ -2416,7 +2420,7 @@ def test_saving_football_s_settings_writes_the_football_section(app_dir, config_
     config_path.write_text("[football]\nfinal_hold_minutes = 30\n")
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         saved = await _save_football_rotation(client, {"final_hold_minutes": 45})
         return saved, await _next(client)
 
@@ -2439,7 +2443,7 @@ def test_football_screens_save_through_the_one_rotation_list_mixed_with_hockeys(
     ]
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         await client.send(json.dumps({"type": "save", "section": "rotation", "data": rows}))
         saved = await _next(client)
         return saved, await _next(client)
@@ -2456,7 +2460,7 @@ def test_football_screens_save_through_the_one_rotation_list_mixed_with_hockeys(
 
 def test_the_rotation_still_rejects_a_screen_that_belongs_to_neither_sport(app_dir, config_path):
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         data = [{"screen": "fb_bye", "seconds": 5}]  # added by the board itself, never listed
         await client.send(json.dumps({"type": "save", "section": "rotation", "data": data}))
         return await _next(client)
@@ -2488,7 +2492,7 @@ def test_a_bad_football_rotation_save_is_rejected_and_writes_nothing(app_dir, co
     config_path.write_text("[football]\n")
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_football_rotation(client, data)
 
     message = asyncio.run(_serve_and_run(scenario))
@@ -2501,7 +2505,7 @@ def test_the_football_screen_toggles_save_and_reload(app_dir, config_path):
     config_path.write_text("[football]\n")
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         saved = await _save_football_rotation(client, {"show_bye": False, "show_countdown": False})
         return saved, await _next(client)
 
@@ -2516,7 +2520,7 @@ def test_the_football_screen_lengths_save_to_the_football_section(app_dir, confi
     config_path.write_text("[football]\n")
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         saved = await _save_football_rotation(client, {"timings": {"score": 10, "play": 2.5}})
         return saved, await _next(client)
 
@@ -2581,7 +2585,7 @@ def test_saving_the_teams_writes_the_list_in_order_and_echoes_it(app_dir, config
     ]
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         saved = await _save_teams(client, {"teams": rows})
         return saved, await _next(client)
 
@@ -2605,7 +2609,7 @@ def test_saving_an_empty_list_clears_it(app_dir, config_path):
     config_path.write_text('[[teams]]\nsport = "hockey"\nteam = "NSH"\n')
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_teams(client, {"teams": []})
 
     assert asyncio.run(_serve_and_run(scenario))["type"] == "saved"
@@ -2652,7 +2656,7 @@ def test_a_bad_teams_save_is_rejected_whole_and_writes_nothing(app_dir, config_p
     config_path.write_text('[[teams]]\nsport = "hockey"\nteam = "NSH"\n')
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_teams(client, data)
 
     message = asyncio.run(_serve_and_run(scenario))
@@ -2665,7 +2669,7 @@ def test_the_same_abbreviation_in_both_sports_is_two_valid_teams(app_dir, config
     config_path.write_text("")
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_teams(
             client,
             {"teams": [{"sport": "hockey", "team": "BUF"}, {"sport": "football", "team": "BUF"}]},
@@ -2788,7 +2792,7 @@ def test_saving_the_dates_writes_toml_dates_in_order_and_echoes_them(app_dir, co
     rows = [_date_row(), _date_row(date="2020-06-01", text="our day!", icon="heart", repeat=False)]
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         saved = await _save_dates(client, {"dates": rows})
         return saved, await _next(client)
 
@@ -2810,7 +2814,7 @@ def test_saving_no_dates_clears_the_list(app_dir, config_path):
     config_path.write_text('[[dates]]\ndate = 2018-03-14\ntext = "MOM"\n')
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_dates(client, {"dates": []})
 
     assert asyncio.run(_serve_and_run(scenario))["type"] == "saved"
@@ -2844,7 +2848,7 @@ def test_a_bad_dates_save_is_rejected_whole_and_writes_nothing(app_dir, config_p
     config_path.write_text('[[dates]]\ndate = 2018-03-14\ntext = "KEEP"\n')
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_dates(client, data)
 
     message = asyncio.run(_serve_and_run(scenario))
@@ -2855,7 +2859,7 @@ def test_a_bad_dates_save_is_rejected_whole_and_writes_nothing(app_dir, config_p
 
 def test_the_dates_screen_is_a_valid_rotation_row(app_dir, config_path):
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         await client.send(
             json.dumps(
                 {
@@ -2885,7 +2889,7 @@ def test_the_college_settings_save_to_the_football_section_and_come_back(app_dir
     }
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         saved = await _save_football_rotation(client, data)
         return saved, await _next(client)
 
@@ -2923,7 +2927,7 @@ def test_a_bad_college_setting_is_rejected_whole_and_writes_nothing(
     app_dir, config_path, data, key
 ):
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         # one good field rides along: a rejected save must not write it either
         return await _save_football_rotation(client, {"college_scores": "ranked", **data})
 
@@ -2945,7 +2949,7 @@ def test_a_bad_college_setting_is_rejected_whole_and_writes_nothing(
 )
 def test_the_college_limits_are_inclusive(app_dir, config_path, data, expected):
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_football_rotation(client, data)
 
     assert asyncio.run(_serve_and_run(scenario))["type"] == "saved"
@@ -2957,7 +2961,7 @@ def test_a_save_without_the_college_keys_leaves_them_alone(app_dir, config_path)
     config_path.write_text('[football]\ncollege_poll = "usa"\nupset_min_gap = 7\n')
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_football_rotation(client, {"final_hold_minutes": 40})
 
     assert asyncio.run(_serve_and_run(scenario))["type"] == "saved"
@@ -3001,7 +3005,7 @@ def test_saving_the_stock_ticker_writes_the_section_and_echoes_it(app_dir, confi
     config_path.write_text("# kept\n[scoreboard]\nrotate_seconds = 9\n")
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         saved = await _save_stocks(client, _stocks_data(symbols=["aapl", " BRK-B "]))
         return saved, await _next(client)
 
@@ -3031,7 +3035,7 @@ def test_a_bad_stock_save_is_refused_whole(app_dir, config_path, data, field):
     config_path.write_text("[scoreboard]\nrotate_seconds = 9\n")
 
     async def scenario(client):
-        await _skip_initial(client, n=17)
+        await _skip_initial(client)
         return await _save_stocks(client, data)
 
     reply = asyncio.run(_serve_and_run(scenario))
