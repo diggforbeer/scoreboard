@@ -1,0 +1,87 @@
+blueprint:
+  name: Scoreboard - Bambu print alerts
+  description: >
+    Pops an alert on the LED scoreboard when a Bambu Lab print finishes, fails or
+    pauses. Needs the ha-bambulab integration and the scoreboard's MQTT link
+    (docs/home-assistant.md). Nothing here is Bambu-specific on the board: it only
+    publishes to the board's alert topic, so copy it for a washing machine or a doorbell.
+  domain: automation
+  input:
+    print_status:
+      name: Print status sensor
+      description: The printer's "Print status" sensor from ha-bambulab.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    task_name:
+      name: Task name sensor
+      description: The printer's "Task name" (or "Subtask name") sensor, shown as the alert text.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    base_topic:
+      name: Scoreboard topic
+      description: The board's base topic, shown on its MQTT status. Default is scoreboard/<hostname>.
+      default: scoreboard/scoreboard
+      selector:
+        text:
+    finish_state:
+      name: State meaning "finished"
+      default: finish
+      selector:
+        text:
+    failed_state:
+      name: State meaning "failed"
+      default: failed
+      selector:
+        text:
+    pause_state:
+      name: State meaning "paused"
+      default: pause
+      selector:
+        text:
+
+mode: queued
+max_exceeded: silent
+
+variables:
+  base_topic: !input base_topic
+  task_entity: !input task_name
+  finish_state: !input finish_state
+  failed_state: !input failed_state
+  pause_state: !input pause_state
+
+trigger:
+  - platform: state
+    entity_id: !input print_status
+    to:
+      - !input finish_state
+      - !input failed_state
+      - !input pause_state
+    from:
+      - running
+      - pause
+      - prepare
+      - slicing
+
+action:
+  - variables:
+      state: "{{ trigger.to_state.state }}"
+      name: "{{ states(task_entity) | default('PRINT', true) | upper | truncate(22, True, '') }}"
+  - service: mqtt.publish
+    data:
+      topic: "{{ base_topic }}/alert/set"
+      qos: 1
+      payload: >-
+        {% if state == finish_state %}
+          {{ {'profile': 'success', 'title': 'PRINT DONE', 'text': name,
+              'id': 'bambu-print', 'source': 'homeassistant'} | to_json }}
+        {% elif state == failed_state %}
+          {{ {'profile': 'error', 'title': 'PRINT FAILED', 'text': name,
+              'id': 'bambu-print', 'source': 'homeassistant'} | to_json }}
+        {% else %}
+          {{ {'profile': 'warning', 'title': 'PAUSED', 'text': name,
+              'id': 'bambu-print', 'source': 'homeassistant'} | to_json }}
+        {% endif %}
