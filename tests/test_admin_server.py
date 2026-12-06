@@ -1275,7 +1275,8 @@ def test_watcher_broadcasts_a_changed_snapshot(app_dir, config_path, monkeypatch
                     await client.recv()  # teams, sent after that
                     await client.recv()  # dates, sent after teams
                     await client.recv()  # college_teams
-                    await client.recv()  # stocks, sent last
+                    await client.recv()  # stocks
+                    await client.recv()  # integrations, sent last
                     state["scene"] = "game"
                     second = json.loads(await asyncio.wait_for(client.recv(), timeout=2))
                     return first, second
@@ -1707,7 +1708,8 @@ def test_upload_horn_broadcasts_the_updated_list_to_the_uploading_client(
         await client.recv()  # teams
         await client.recv()  # dates
         await client.recv()  # college_teams
-        await client.recv()  # stocks, the 17th and last
+        await client.recv()  # stocks
+        await client.recv()  # integrations, the 18th and last
         await client.send(
             json.dumps({"type": "upload_horn", "team": "default", "data": _wav_b64()})
         )
@@ -1916,7 +1918,8 @@ def test_delete_horn_removes_the_file_and_broadcasts_the_updated_list(
         await client.recv()  # teams
         await client.recv()  # dates
         await client.recv()  # college_teams
-        await client.recv()  # stocks, the 17th and last
+        await client.recv()  # stocks
+        await client.recv()  # integrations, the 18th and last
         await client.send(json.dumps({"type": "delete_horn", "team": "default"}))
         ack = json.loads(await client.recv())
         after = json.loads(await client.recv())
@@ -1950,7 +1953,8 @@ def test_delete_horn_reverts_playback_to_the_shipped_default(app_dir, config_pat
         await client.recv()  # teams
         await client.recv()  # dates
         await client.recv()  # college_teams
-        await client.recv()  # stocks, the 17th and last
+        await client.recv()  # stocks
+        await client.recv()  # integrations, the 18th and last
         await client.send(json.dumps({"type": "delete_horn", "team": "default"}))
         return await client.recv()
 
