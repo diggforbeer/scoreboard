@@ -58,7 +58,10 @@ def base_topic(settings: MqttSettings, device_id: str) -> str:
 def _default_client_factory(client_id: str) -> Any:
     import paho.mqtt.client as paho  # lazy: optional dependency
 
-    return paho.Client(paho.CallbackAPIVersion.VERSION2, client_id=client_id)
+    version = getattr(paho, "CallbackAPIVersion", None)
+    if version is None:  # paho 1.x (Debian's package): the callbacks below take both shapes
+        return paho.Client(client_id=client_id)
+    return paho.Client(version.VERSION2, client_id=client_id)
 
 
 #: Tile updates allowed per window: a progress readout re-sends every few seconds.
@@ -178,7 +181,9 @@ class MqttBridge:
     def _on_connect(
         self, client: Any, _userdata: Any, _flags: Any, reason: Any, *_rest: Any
     ) -> None:
-        if getattr(reason, "is_failure", False):
+        # paho 2 hands a ReasonCode; paho 1 a bare int where 0 is success
+        failed = reason.is_failure if hasattr(reason, "is_failure") else reason not in (0, None)
+        if failed:
             self._error = f"refused by the broker: {reason}"
             log.warning("MQTT connect refused: %s", reason)
             return

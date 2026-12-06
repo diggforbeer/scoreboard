@@ -304,3 +304,35 @@ def test_publish_absolute_reaches_outside_the_base_topic_only_when_connected():
     h.client.on_connect(h.client, None, {}, Reason(), None)
     assert h.bridge.publish_absolute("homeassistant/x/config", "{}") is True
     assert h.client.published[-1] == ("homeassistant/x/config", "{}", 1, True)
+
+
+def test_paho_1x_style_int_return_codes_are_understood():
+    # Debian ships paho 1.x: on_connect gets (client, userdata, flags, rc) with rc an int
+    h = Harness()
+    h.bridge.start()
+    h.client.on_connect(h.client, None, {}, 5)
+    assert not h.bridge.connected
+    h.client.on_connect(h.client, None, {}, 0)
+    assert h.bridge.connected
+
+
+def test_the_default_factory_builds_a_paho_1x_client_without_callback_api_version(monkeypatch):
+    import sys
+    import types
+
+    made = {}
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            made["args"], made["kwargs"] = args, kwargs
+
+    paho = types.ModuleType("paho.mqtt.client")
+    paho.Client = Client
+    monkeypatch.setitem(sys.modules, "paho", types.ModuleType("paho"))
+    monkeypatch.setitem(sys.modules, "paho.mqtt", types.ModuleType("paho.mqtt"))
+    monkeypatch.setitem(sys.modules, "paho.mqtt.client", paho)
+    sys.modules["paho.mqtt"].client = paho
+    from scoreboard.mqtt_bridge import _default_client_factory
+
+    _default_client_factory("x")
+    assert made == {"args": (), "kwargs": {"client_id": "x"}}

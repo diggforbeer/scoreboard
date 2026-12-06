@@ -1294,7 +1294,7 @@ restarts only when the connection's own settings changed.
   (`_alert_inbox`, `_Dismiss` for a dismiss). Same rule as `button.py` and `admin_server.py`.
 - **paho is an optional, lazy import**: missing means the status line says so and the board carries on. It
   is `python3-paho-mqtt` in the image layer (a board flashed before this needs a **reflash**: the updater
-  can't install apt packages, #284) and `paho-mqtt>=2` in the dev extras (the 2.x `CallbackAPIVersion` API).
+  can't install apt packages, #284) and `paho-mqtt>=2` in the dev extras. **Both 1.x (Debian's `python3-paho-mqtt` is 1.x) and 2.x work**: the factory skips `CallbackAPIVersion` when paho has none, and `_on_connect` reads a 1.x int return code or a 2.x `ReasonCode`.
   Debian trixie's packaged version is unverified (#663).
 - **Status** is one `MQTT` line in Board status (`connected to host:port since ...`, `disconnected ... since
   ...`, `off`); it never includes the user name or password.
