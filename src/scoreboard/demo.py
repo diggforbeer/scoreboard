@@ -37,6 +37,7 @@ from .hockey.models import (
 from .important_dates import DateView
 from .scene import Scene
 from .stocks import StockView, strip_width
+from .tiles import TileView
 
 
 def _meetings(now: datetime) -> tuple[MeetingResult, ...]:
@@ -391,6 +392,21 @@ def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
         ("dates_heart", Scene("dates", date_views=(DateView("NATE & EM", "heart", 1, 9),)), {}),
         ("dates_gift", Scene("dates", date_views=(DateView("XMAS GIFTS", "gift", 21),)), {}),
         ("dates_star", Scene("dates", date_views=(DateView("BIG TRIP", "star", 30),)), {}),
+        (
+            "tiles_progress",
+            Scene(
+                "tiles", tile_views=(TileView("PRINTING", "62%", 62.0, "printer", (60, 220, 90)),)
+            ),
+            {},
+        ),
+        (
+            "tiles_value",
+            Scene(
+                "tiles",
+                tile_views=(TileView("WASHER", "12 MIN LEFT", None, "washer", (80, 160, 255)),),
+            ),
+            {},
+        ),
         *(
             (
                 f"stocks_{name}",

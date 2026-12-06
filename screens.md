@@ -27,7 +27,7 @@ method.
 - [How a screen gets chosen](#how-a-screen-gets-chosen)
 - [Game screens](#game-screens): `game`, `goal`, `goal_detail`, `penalty`, `three_stars`, the streaker, `intermission`, shootout, `scores`
 - [Before a game](#before-a-game): `preview`, `countdown`, `matchup`, `matchup_meetings`
-- [Between games](#between-games): `standings`, `conference_leaders`, `division`, `wildcard`, `leaders`, `clock`, `christmas_tree`, `thanksgiving`, `dates`, `stocks`
+- [Between games](#between-games): `standings`, `conference_leaders`, `division`, `wildcard`, `leaders`, `clock`, `christmas_tree`, `thanksgiving`, `dates`, `stocks`, `tiles`
 - [Setup and status screens](#setup-and-status-screens): `address`, `ap_setup`, `wifi_join`, `connecting`, `no_data`, `no_games`
 - [Alert pop-ins](#alert-pop-ins): the band over a game, the card over everything else
 - [Holiday decorations](#holiday-decorations)
@@ -478,6 +478,28 @@ the first quotes have arrived. Yahoo's endpoint is unofficial, so if it ever cha
   and `speed` (8-60 pixels per second, default 20). Like the clock and the dates it belongs to no
   sport, so it shows in either sport's turn; football's idle screens are 128px only, so a
   single-panel football board does not show it.
+
+### `tiles`: readouts from Home Assistant
+
+![Tile with a progress bar: a print at 62%](docs/screens/tiles_progress.png)
+![Tile with a value: minutes left on the washer](docs/screens/tiles_value.png)
+
+A small readout of something going on, kept up to date from outside: an icon on the left, the label
+(in the tile's colour) over the value in white, and, when the sender gave a `progress`, a bar along
+the bottom (outlined, filled left to right in the tile's colour). On a single 64px panel there is no
+room beside the icon, so the text is centred alone.
+
+An alert says something *happened*; a tile says what is *going on* (a print at 62%, the washer's
+minutes left). Home Assistant (or anything that can publish an MQTT message) sends `tile/set` with a
+tile's `id`, `label`, `value`, `progress` (0-100), `icon`, `color` and `ttl_seconds`, and keeps
+re-sending it; a tile whose source goes quiet disappears after its ttl (default 120 s), and
+`tile/clear` removes one (or all) at once. Up to eight tiles are kept, and the slot's seconds are
+shared evenly between the live ones, in the order they first arrived. The screen is skipped, never
+shown blank, while none is live. A message the board refuses is answered on `tile/error` with the
+reason. See `docs/home-assistant.md`.
+
+- **Controls:** opt-in: `tiles` in `[[rotation]]` (the admin page's Idle rotation card). It belongs to
+  no sport, so it shows in either sport's turn; football's idle screens are 128px only.
 
 ## Setup and status screens
 

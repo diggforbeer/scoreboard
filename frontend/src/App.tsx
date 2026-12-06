@@ -63,9 +63,10 @@ const ROTATION_SCREENS = [
   'address',
   'dates',
   'stocks',
+  'tiles',
 ] as const
 // The screens that belong to no sport (config.py's SHARED_SCREENS): either sport shows them.
-const SHARED_ROTATION_SCREENS = ['clock', 'dates', 'stocks'] as const
+const SHARED_ROTATION_SCREENS = ['clock', 'dates', 'stocks', 'tiles'] as const
 const HOCKEY_ROTATION_SCREENS = ROTATION_SCREENS.filter(
   (screen) => !(SHARED_ROTATION_SCREENS as readonly string[]).includes(screen),
 )

@@ -43,6 +43,9 @@ Don't expose the broker to the internet. A minimal ACL for the board's login: re
 | `alert/set` | to the board | an alert, JSON (below) |
 | `alert/dismiss` | to the board | empty, or `{"id": "..."}` |
 | `alert/error` | from the board | `{"reason": "...", "id": "..."}` when a message was rejected |
+| `tile/set` | to the board | a tile, JSON (section 3b) |
+| `tile/clear` | to the board | empty (every tile), or `{"id": "..."}` |
+| `tile/error` | from the board | `{"reason": "...", "id": "..."}` when a tile was rejected |
 | `event/<name>` | from the board | an event, JSON (not retained) |
 | `state/<name>` | from the board | a sensor value (retained) |
 | `cmd/mute` | to the board | `ON` / `OFF` |
@@ -136,6 +139,22 @@ the goal-horn mute button. While an alert is showing, a **short press of the but
 its sound, once**, without starting the horn mute; with nothing showing, a short press mutes the horn
 as before. From HA, publish to `alert/dismiss` to clear one (`{"id": "bambu-print"}` for a named
 alert, or an empty payload for whichever is showing).
+
+## 3b. Tiles: what is going on
+
+An alert says something happened; a **tile** shows what is going on (a print at 62%, minutes left on the
+washer). Publish to `tile/set` and keep re-sending; a tile whose source goes quiet disappears after its
+`ttl_seconds`. Add `tiles` to the idle rotation (Idle screen config) to see them: the slot is shared
+evenly between the live tiles and skipped when there are none.
+
+```json
+{"id": "bambu-progress", "label": "Print", "value": "62%", "progress": 62, "icon": "info", "ttl_seconds": 120}
+```
+
+`id` and `label` are required (label up to 16 characters, value 14, same letters as alerts); `progress`
+is 0-100 (omit for no bar); `ttl_seconds` 5-3600 (default 120); `icon` and `color` as for alerts. The same
+`id` replaces its tile in place. At most 8 tiles; a ninth id replaces the one that has waited longest.
+A rejected message is answered on `tile/error`. `tile/clear` removes one tile or all.
 
 ## 4. A Bambu Lab printer
 

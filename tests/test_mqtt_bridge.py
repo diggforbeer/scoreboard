@@ -123,6 +123,8 @@ def test_connecting_subscribes_and_announces_online_retained():
     assert topics == [
         "scoreboard/scoreboard-ab12/alert/set",
         "scoreboard/scoreboard-ab12/alert/dismiss",
+        "scoreboard/scoreboard-ab12/tile/set",
+        "scoreboard/scoreboard-ab12/tile/clear",
         "scoreboard/scoreboard-ab12/cmd/mute",
     ]
     assert h.client.published[-1] == ("scoreboard/scoreboard-ab12/availability", "online", 1, True)

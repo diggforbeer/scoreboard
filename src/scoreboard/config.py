@@ -302,7 +302,7 @@ class ScoreboardConfig:
 #: "leaders" (#201) and "holiday" (#243, the active holiday's own screen) and "scores_grid" (#269,
 #: today's games several to a frame) and "address" (#293, how to reach the admin
 #: page) and "dates" (#524, the owner's birthdays and anniversaries) and "stocks" (the ticker
-#: strip) are opt-in only: never part of
+#: strip) and "tiles" (#661, readouts sent over MQTT) are opt-in only: never part of
 #: the derived default list.
 VALID_ROTATION_SCREENS = (
     "countdown_preview",
@@ -319,6 +319,7 @@ VALID_ROTATION_SCREENS = (
     "address",
     "dates",
     "stocks",
+    "tiles",
     "fb_preview",
     "fb_standings",
     "fb_week",
@@ -363,7 +364,7 @@ FOOTBALL_ROTATION_SCREENS = (*FOOTBALL_SCREENS, "clock")
 
 
 #: Screens that belong to no sport (see ``screen_sport``).
-SHARED_SCREENS = ("clock", "dates", "stocks")
+SHARED_SCREENS = ("clock", "dates", "stocks", "tiles")
 
 
 def screen_sport(screen: str) -> str:
