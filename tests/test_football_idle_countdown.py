@@ -160,3 +160,14 @@ def test_through_the_real_app_the_countdown_replaces_the_pregame_scores_inside_t
     feed.answers = [[FbGame.from_api(raw_game("WSH", "NYG", "in", 0, 0, short="1st"))]]
     app._football.worker.poll_once()
     assert app.select_scene().kind in ("fb_field", "fb_scores", "fb_play", "fb_playtext")
+
+
+def test_the_countdown_holds_past_kickoff_while_the_feed_still_says_pregame(app):  # noqa: F811
+    """SNF 2026-12-06: kickoff passed, ESPN stayed pregame for minutes, and the board fell back to
+    the idle rotation until the game went live."""
+    app.select_scene()
+    start = (app.clock() - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    raw = raw_game("WSH", "NYG", "pre", start=start, short="x", name="STATUS_SCHEDULED")
+    app.feed.answers = [[FbGame.from_api(raw)]]
+    app._football.worker.poll_once()
+    assert app.select_scene().kind == "fb_countdown"
