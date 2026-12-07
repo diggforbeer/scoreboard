@@ -482,7 +482,9 @@ class FootballMode:
         """A game about to start: polled as fast as a live one so the kickoff is not missed."""
         if not game.is_pregame or game.start_utc is None:
             return False
-        return timedelta(0) <= game.start_utc - self._utc_now() <= KICKOFF_WINDOW
+        # Past the listed kickoff too: the feed stays pregame for minutes, and the slow poll would
+        # notice the game going live late.
+        return -START_GRACE <= game.start_utc - self._utc_now() <= KICKOFF_WINDOW
 
     # -- the feed worker's plays (its thread) --------------------------------------
 

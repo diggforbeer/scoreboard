@@ -171,3 +171,19 @@ def test_the_countdown_holds_past_kickoff_while_the_feed_still_says_pregame(app)
     app.feed.answers = [[FbGame.from_api(raw)]]
     app._football.worker.poll_once()
     assert app.select_scene().kind == "fb_countdown"
+
+
+def test_fast_poll_continues_past_kickoff_until_live(app):  # noqa: F811
+    mode = app._football
+    start = app.clock() - timedelta(minutes=5)
+    game = FbGame.from_api(
+        raw_game(
+            "WSH",
+            "NYG",
+            "pre",
+            start=start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            short="x",
+            name="STATUS_SCHEDULED",
+        )
+    )
+    assert mode._imminent(game), "still polled fast until the feed says live"
