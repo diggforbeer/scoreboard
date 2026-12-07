@@ -68,6 +68,8 @@ FLYBY_STILL_SECONDS = 2.0
 SHOOTOUT_SETTLED_SECONDS = 2.0
 #: Seconds into the goal light: everything has landed and the shimmer is mid-GOAL.
 GOAL_STILL_SECONDS = 3.3
+#: An alert pop-in's still: settled, text drawn (past the slide in, well inside the hold).
+ALERT_STILL_SECONDS = 1.0
 #: Past the penalty screen's entrance, so the still is the settled frame.
 PENALTY_STILL_SECONDS = 3.0
 
@@ -149,10 +151,13 @@ def capture(app: ScoreboardApp, step) -> Frame:
     app._start_demo_goal(step)
     app._start_demo_penalty(step)
     app._start_demo_streaker(step)
+    app._start_demo_alert(step)
     streaker_still = lap_seconds(step.streaker, app.renderer.width) / 2 if step.streaker else 0.0
     # Half way across the panel, where he reads best. Given back below: the shared clock also
     # times the later holiday and shootout steps.
     app._now[0] += streaker_still
+    alert_still = ALERT_STILL_SECONDS if step.alert else 0.0
+    app._now[0] += alert_still
     if step.animate_penalty:
         app._now[0] += PENALTY_STILL_SECONDS
     if step.animate_goal:
@@ -166,7 +171,7 @@ def capture(app: ScoreboardApp, step) -> Frame:
     # Mid-animation frames are held back from snapshots, which is right for
     # the live view but not for a still of an animated screen.
     app._overlay_animating = app._shootout_animating = app._scroll_animating = False
-    app._streaker_animating = False
+    app._streaker_animating = app._alert_animating = False
     app._goal_building = app._penalty_building = False
     if scene.animating:  # a still of a football play scene: not held back as mid-animation
         scene = dataclasses.replace(scene, animating=False)
@@ -174,7 +179,7 @@ def capture(app: ScoreboardApp, step) -> Frame:
     before = app.mirror.latest()
     app.draw_scene(scene)
     frame = app.mirror.latest()
-    app._now[0] -= streaker_still
+    app._now[0] -= streaker_still + alert_still
     if step.animate_penalty:
         # Give the time back: the shared clock also times the later holiday steps.
         app._now[0] -= PENALTY_STILL_SECONDS

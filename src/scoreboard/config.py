@@ -20,8 +20,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import tomlkit
 
+from .alerts import AlertProfile, parse_profiles
 from .display.holiday import DEFAULT_THEMES, HOLIDAY_NAMES
 from .display.teams import TEAM_COLORS
+from .events import EventSettings
 from .football.teams import COLLEGE_SLOTS, NIGHT_SLOTS, is_slot_entry
 from .football.teams import is_nfl_team as football_team_exists
 from .important_dates import ImportantDate, parse_dates
@@ -300,7 +302,7 @@ class ScoreboardConfig:
 #: "leaders" (#201) and "holiday" (#243, the active holiday's own screen) and "scores_grid" (#269,
 #: today's games several to a frame) and "address" (#293, how to reach the admin
 #: page) and "dates" (#524, the owner's birthdays and anniversaries) and "stocks" (the ticker
-#: strip) are opt-in only: never part of
+#: strip) and "tiles" (#661, readouts sent over MQTT) are opt-in only: never part of
 #: the derived default list.
 VALID_ROTATION_SCREENS = (
     "countdown_preview",
@@ -317,6 +319,7 @@ VALID_ROTATION_SCREENS = (
     "address",
     "dates",
     "stocks",
+    "tiles",
     "fb_preview",
     "fb_standings",
     "fb_week",
@@ -361,7 +364,7 @@ FOOTBALL_ROTATION_SCREENS = (*FOOTBALL_SCREENS, "clock")
 
 
 #: Screens that belong to no sport (see ``screen_sport``).
-SHARED_SCREENS = ("clock", "dates", "stocks")
+SHARED_SCREENS = ("clock", "dates", "stocks", "tiles")
 
 
 def screen_sport(screen: str) -> str:
@@ -492,6 +495,52 @@ class StocksConfig:
             self.refresh_seconds, REFRESH_MIN, REFRESH_MAX, REFRESH_DEFAULT
         )
         self.speed = clamp(self.speed, SPEED_MIN, SPEED_MAX, SPEED_DEFAULT)
+
+
+@dataclass(slots=True)
+class AlertsConfig:
+    """Alert pop-ins (``alerts.py``, epic #654): the switch and the owner's own profiles.
+
+    ``profiles`` are the ``[[alerts.profiles]]`` rows, laid over the shipped ones by name
+    (``alerts.profiles_by_name``); a bad row is dropped with a warning, never fatal.
+    """
+
+    enabled: bool = True
+    profiles: list[AlertProfile] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class MqttConfig:
+    """The broker link (``mqtt_bridge.py``, #656). No ``host`` means the feature is off."""
+
+    enabled: bool = True
+    host: str = ""
+    port: int = 1883
+    username: str = ""
+    password: str = ""
+    tls: bool = False
+    #: Home Assistant's discovery prefix (#659).
+    discovery_prefix: str = "homeassistant"
+    #: Publish the discovery config (the board appears as a device in Home Assistant).
+    discovery: bool = True
+    #: Overrides ``scoreboard/<hostname>`` as the base of every topic.
+    base_topic: str = ""
+
+    def __post_init__(self) -> None:
+        self.host = str(self.host).strip()
+        try:
+            port = int(self.port)
+        except (TypeError, ValueError):
+            port = 0
+        if not 1 <= port <= 65535:
+            log.warning("[mqtt] port %r is not 1-65535; using 1883", self.port)
+            port = 1883
+        self.port = port
+
+
+@dataclass(slots=True)
+class IntegrationsConfig(EventSettings):
+    """``[integrations]`` (#658): which outbound events the board sends over MQTT."""
 
 
 @dataclass(slots=True)
@@ -1027,6 +1076,11 @@ class Settings:
     dates: list[ImportantDate] = field(default_factory=list)
     #: The stock ticker's symbols and pacing (``[stocks]``).
     stocks: StocksConfig = field(default_factory=StocksConfig)
+    alerts: AlertsConfig = field(default_factory=AlertsConfig)
+    #: The MQTT broker link (``[mqtt]``).
+    mqtt: MqttConfig = field(default_factory=MqttConfig)
+    #: Which outbound events go to MQTT (``[integrations]``).
+    integrations: IntegrationsConfig = field(default_factory=IntegrationsConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     status: StatusServerConfig = field(default_factory=StatusServerConfig)
     wifi_setup: WifiSetupConfig = field(default_factory=WifiSetupConfig)
@@ -1068,6 +1122,9 @@ class Settings:
             rotation=_parse_rotation(raw.get("rotation", [])),
             dates=parse_dates(raw.get("dates", [])),
             stocks=_build(StocksConfig, raw.get("stocks", {}), "stocks"),
+            alerts=_alerts_config(raw.get("alerts", {})),
+            mqtt=_build(MqttConfig, raw.get("mqtt", {}), "mqtt"),
+            integrations=_build(IntegrationsConfig, raw.get("integrations", {}), "integrations"),
             audio=_build(AudioConfig, raw.get("audio", {}), "audio"),
             status=_build(StatusServerConfig, raw.get("status", {})),
             wifi_setup=_build(WifiSetupConfig, raw.get("wifi_setup", {})),
@@ -1169,6 +1226,25 @@ class Settings:
             if table is None:
                 table = tomlkit.table()
                 doc[section] = table
+            values = dict(values)
+            if section == "alerts" and "profiles" in values:
+                # ``[[alerts.profiles]]`` is the whole new list of the owner's own rows, replaced
+                # like ``[[rotation]]``; an empty list removes the key.
+                rows = values.pop("profiles")
+                if "profiles" in table:
+                    del table["profiles"]
+                if rows:
+                    aot = tomlkit.aot()
+                    for entry in rows:
+                        row = tomlkit.table()
+                        row["name"] = entry["name"]
+                        row["icon"] = entry["icon"]
+                        row["color"] = entry["color"]
+                        row["seconds"] = entry["seconds"]
+                        row["sound"] = entry["sound"]
+                        row["night_mode"] = entry["night_mode"]
+                        aot.append(row)
+                    table["profiles"] = aot
             for key, value in values.items():
                 table[key] = value
             for key in RETIRED_KEYS.get(section, {}):
@@ -1190,6 +1266,9 @@ class Settings:
         self.rotation = reloaded.rotation
         self.dates = reloaded.dates
         self.stocks = reloaded.stocks
+        self.alerts = reloaded.alerts
+        self.mqtt = reloaded.mqtt
+        self.integrations = reloaded.integrations
         self.audio = reloaded.audio
         self.status = reloaded.status
         self.wifi_setup = reloaded.wifi_setup
@@ -1262,6 +1341,14 @@ def _build(cls: type, raw: dict[str, Any], section: str = "") -> Any:
         else:
             log.warning("Ignoring unknown config key %r in [%s]", key, cls.__name__)
     return cls(**kwargs)
+
+
+def _alerts_config(raw: dict[str, Any]) -> AlertsConfig:
+    """``[alerts]``: the scalars through ``_build``, the profile rows through ``parse_profiles``."""
+    rest = {k: v for k, v in raw.items() if k != "profiles"}
+    config = _build(AlertsConfig, rest, "alerts")
+    config.profiles = parse_profiles(raw.get("profiles", []))
+    return config
 
 
 def _wifi_config(raw: dict[str, Any]) -> WifiConfig:

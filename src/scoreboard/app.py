@@ -7,6 +7,7 @@ import dataclasses
 import json
 import logging
 import math
+import queue
 import random
 import re
 import signal
@@ -22,9 +23,12 @@ from typing import TYPE_CHECKING, Any
 
 import qrcode
 
-from . import april_fools, blowout, college_picker
+from . import alerts as alerts_mod
+from . import april_fools, blowout, college_picker, ha_discovery
 from . import stocks as stocks_mod
+from . import tiles as tiles_mod
 from .admin_server import AdminServer
+from .alerts import AlertManager, AlertMessage, Showing, profiles_by_name
 from .audio import GoalHornPlayer
 from .brightness import lux_to_brightness
 from .button import Button
@@ -44,7 +48,7 @@ from .config import (
     screen_sport,
 )
 from .delay import DelayQueue
-from .display import goal_light
+from .display import alert_overlay, goal_light
 from .display import penalty as penalty_screen
 from .display.college_idle import COLLEGE_DRAWERS
 from .display.fonts import FontSet
@@ -78,6 +82,8 @@ from .display.matrix import Backend, create_matrix, load_backend
 from .display.mirror import Mirror, MirrorCanvas, MirrorGraphics, unwrap
 from .display.renderer import Renderer
 from .display.streaker import lap_seconds, streaker
+from .display.teams import team_color
+from .events import EventBus, color_hex
 from .fetcher import SLOW_FETCH_SECONDS, InlineFetcher, ThreadedFetcher
 from .football.events import Event as FbEvent
 from .football.events import Touchdown
@@ -116,6 +122,7 @@ from .important_dates import DateView
 from .important_dates import pick as pick_date
 from .important_dates import upcoming as upcoming_dates
 from .light_sensor import LightSensor
+from .mqtt_bridge import MqttBridge, MqttSettings
 from .network import default_route_ip
 from .priority import Moment, Priority, Windows, idle_segments, segment_at
 from .scene import Scene
@@ -279,7 +286,25 @@ def demo_step_seconds(step: DemoStep, panel_width: int) -> float:
     """How long a demo step stays up: ``DEMO_SCENE_SECONDS``, or a streaker's whole lap."""
     if step.streaker:
         return max(DEMO_SCENE_SECONDS, lap_seconds(step.streaker, panel_width) + 0.5)
+    if step.alert:
+        profile = alerts_mod.profiles_by_name(()).get(step.alert[0])
+        hold = profile.seconds if profile is not None else alerts_mod.SECONDS_DEFAULT
+        return max(DEMO_SCENE_SECONDS, alerts_mod.total_seconds(hold) + 1.0)
     return DEMO_SCENE_SECONDS
+
+
+@dataclasses.dataclass(frozen=True)
+class _Dismiss:
+    """A request to end an alert (MQTT ``alert/dismiss``); ``None`` means the one showing."""
+
+    ident: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class _MuteCommand:
+    """The mute switch (MQTT ``cmd/mute``): ``True`` mutes the goal horn, ``False`` unmutes it."""
+
+    on: bool
 
 
 @dataclasses.dataclass
@@ -326,6 +351,25 @@ class ScoreboardApp:
         #: None = never publish ``scoreboard.local`` (tests, the demo); the
         #: real entry point passes one (#292).
         self.alias_publisher = alias_publisher
+        #: The MQTT link (#656): only the real entry point sets one, like the alias publisher.
+        self.mqtt_bridge: MqttBridge | None = None
+        #: Outbound events (#658): numbered and filtered here, published by the bridge if it is up.
+        #: The live tiles (#661), filled from the MQTT thread (a lock inside) and read by the
+        #: ``tiles`` rotation screen; ``monotonic`` is injectable like every other clock here.
+        self.tiles = tiles_mod.TileStore(lambda: self.monotonic())
+        self.events = EventBus(
+            self._publish_event,
+            lambda: self.settings.integrations,
+            lambda: self.clock(),
+            current_hostname,
+        )
+        #: Hockey games seen not yet live / last seen in an intermission, so a game start and an
+        #: intermission are announced only on a change we watched (never at startup).
+        self._seen_pregame: set[int] = set()
+        self._in_intermission: dict[int, bool] = {}
+        #: The scene kind last drawn, and the state values last sent to MQTT (#659).
+        self._shown_scene_kind = ""
+        self._published_states: dict[str, str] = {}
         #: True while the admin page has stepped off port 80 so the WiFi setup
         #: page can have it (see _sync_setup_server).
         self._admin_yielded = False
@@ -613,6 +657,16 @@ class ScoreboardApp:
         self._streaker_run: tuple[str, float] | None = None
         self._streaker_animating = False
         self._demo_streaker: tuple[str, float] | None = None
+        #: Alert pop-ins (#655). ``alerts`` is the queue (render thread only); ``_alert_inbox``
+        #: is how other threads (the MQTT bridge, #656) hand it a message. ``_alert_animating`` is
+        #: whether the last frame's alert was sliding, which is what speeds the loop up;
+        #: ``_demo_alert`` is the demo step's own alert, started with the step.
+        self.alerts = AlertManager(self.monotonic)
+        self._alert_inbox: queue.SimpleQueue[AlertMessage | _Dismiss | _MuteCommand] = (
+            queue.SimpleQueue()
+        )
+        self._alert_animating = False
+        self._demo_alert: Showing | None = None
         self._demo_drawing = False
         #: The demo step being drawn is a college one (#559): the demo's FBS directory and logos.
         self._demo_college = False
@@ -734,6 +788,8 @@ class ScoreboardApp:
         for mode in self._fb_modes():
             mode.start()
         self._stocks_feed.start()
+        if self.mqtt_bridge is not None:
+            self.mqtt_bridge.start()
         self._next_poll = 0.0
         self._next_rotate = 0.0
         self._next_brightness = 0.0
@@ -746,6 +802,8 @@ class ScoreboardApp:
         """
         now = self.monotonic()
         self._apply_cache_clears()
+        self._drain_alerts()
+        self._sync_mqtt_state()
         self.fetcher.drain()
         if self._poll_asap:
             self._poll_asap = False
@@ -779,6 +837,7 @@ class ScoreboardApp:
             or self._fb_animating
             or self._penalty_animating
             or self._egg_animating
+            or self._alert_animating
         )
         return ANIMATION_FRAME_INTERVAL if animating else FRAME_INTERVAL
 
@@ -809,6 +868,7 @@ class ScoreboardApp:
                 self._start_demo_goal(step)
                 self._start_demo_penalty(step)
                 self._start_demo_streaker(step)
+                self._start_demo_alert(step)
                 if step.scroll_seconds:
                     self._play_scrolling_demo_step(step.scene, step.scroll_seconds)
                     continue
@@ -818,6 +878,7 @@ class ScoreboardApp:
                     or step.animate_goal
                     or step.animate_penalty
                     or step.streaker
+                    or step.alert
                 ):
                     self._play_animated_demo_step(step.scene, self._demo_step_seconds(step))
                     continue
@@ -1138,6 +1199,7 @@ class ScoreboardApp:
             self._start_demo_shootout(step)
             self._start_demo_goal(step)
             self._start_demo_streaker(step)
+            self._start_demo_alert(step)
             self._demo_scene = step.scene
         self._demo_drawing = True
         try:
@@ -1156,6 +1218,8 @@ class ScoreboardApp:
     def shutdown(self) -> None:
         try:
             self._stocks_feed.stop()
+            if self.mqtt_bridge is not None:
+                self.mqtt_bridge.stop()
             if self._football is not None:
                 self._football.stop()
             if self.admin_server is not None:
@@ -1202,6 +1266,7 @@ class ScoreboardApp:
             on_champion=self._on_champion if college else None,
             dates=self._dates_views,
             stocks=lambda: (self._stock_views(), self.settings.stocks.speed),
+            tiles=self.tiles.views,
             league="college-football" if college else "nfl",
         )
 
@@ -1227,6 +1292,17 @@ class ScoreboardApp:
         #612). The audio switch, volume and button mute apply, as for the hockey horn."""
         kind = "td" if isinstance(event, Touchdown) else "fg"
         log.info("Football %s sound: %s %s", kind, event.team, event.cue or "(primary)")
+        self.events.emit(
+            "touchdown" if kind == "td" else "field_goal",
+            lead=event.sound,
+            sport="college" if college else "football",
+            league="ncaaf" if college else "nfl",
+            team=event.team,
+            followed=event.cue == "ding",
+            against_lead=event.cue == "opponent" or None,
+            score={"home": event.home_score, "away": event.away_score},
+            game_id=event.game_id,
+        )
         if self._horn_muted():
             log.info("Sounds muted by button press; not playing the football sound")
             return
@@ -1239,6 +1315,7 @@ class ScoreboardApp:
         """The lead college team just won the national title (#641): its touchdown sound plays.
         Anyone else's title is silent. The audio switch, volume and button mute apply."""
         log.info("National champion %s: lead team won, playing its sound", game.id)
+        self.events.emit("champion", lead=True, sport="college", league="ncaaf", game_id=game.id)
         if self._horn_muted():
             return
         self.horn.play_football("td", True)
@@ -1646,6 +1723,7 @@ class ScoreboardApp:
         self._detect_goals(self.games)
         now = self.clock()
         for game in self.games:
+            self._note_game_events(game)
             if game.is_live:
                 self._seen_live.add(game.id)
             elif game.is_final and game.id not in self.ended_at:
@@ -1658,6 +1736,8 @@ class ScoreboardApp:
                 self._queue_three_stars(game, watched=watched)
                 self._note_blowout(game, watched=watched)
                 self._queue_streaker(game, watched=watched)
+                if watched:
+                    self._emit_final(game)
                 log.debug(
                     "Game %s ended at %s (%s)",
                     game.id,
@@ -1668,6 +1748,41 @@ class ScoreboardApp:
         if self.index >= len(self.games):
             self.index = 0
         log.debug("Refreshed: %d games", len(self.games))
+
+    def _tracked_team(self, game: Game) -> str | None:
+        """The followed team an event about ``game`` is about (the favourite's side first)."""
+        cfg = self._hockey_cfg()
+        for team in cfg.followed_teams:
+            if game.involves(team):
+                return team
+        return None
+
+    def _note_game_events(self, game: Game) -> None:
+        """``game_start`` and ``intermission`` (#658): only a change watched from the previous
+        poll counts, so a restart in the middle of either stays quiet (baseline without firing)."""
+        team = self._tracked_team(game)
+        if game.is_live:
+            if game.id in self._seen_pregame and game.id not in self._seen_live and team:
+                self._hockey_event("game_start", game, team)
+            was = self._in_intermission.get(game.id)
+            self._in_intermission[game.id] = game.in_intermission
+            if was is False and game.in_intermission and team:
+                self._hockey_event("intermission", game, team)
+        elif not game.is_final:
+            self._seen_pregame.add(game.id)
+
+    def _emit_final(self, game: Game) -> None:
+        team = self._tracked_team(game)
+        if team is None:
+            return
+        result = game.result_for(team)
+        self._hockey_event(
+            "final",
+            game,
+            team,
+            result={"W": "win", "L": "loss", "OT": "otl"}.get(result or ""),
+            overtime=game.period_type in ("OT", "SO") or None,
+        )
 
     def _prune_game_state(self) -> None:
         """Drop bookkeeping for games no longer in today's slate.
@@ -1686,6 +1801,10 @@ class ScoreboardApp:
                 if game_id not in current_ids:
                     del shown[game_id]
         self._seen_live &= current_ids
+        self._seen_pregame &= current_ids
+        for game_id in list(self._in_intermission):
+            if game_id not in current_ids:
+                del self._in_intermission[game_id]
         for game_id in list(self.ended_at):
             if game_id not in current_ids:
                 del self.ended_at[game_id]
@@ -1818,6 +1937,9 @@ class ScoreboardApp:
         )
 
         self.settings = new_settings
+
+        if self.mqtt_bridge is not None:
+            self.mqtt_bridge.configure(self._mqtt_settings())
 
         if teams_changed:
             # The favourite's cached season schedule and team leaders belong to one team, and the
@@ -2031,6 +2153,7 @@ class ScoreboardApp:
         if not game.is_live or game.in_shootout:
             return
         log.info("Opponent goal: %s (%d)", opponent.abbrev, opponent.score)
+        self._hockey_event("opponent_goal", game, opponent.abbrev, against=favourite)
         if self._horn_muted():
             log.info("Sounds muted by button press; not playing the secondary sound")
             return
@@ -2052,6 +2175,7 @@ class ScoreboardApp:
             game.home.abbrev,
         )
         self.last_goal = (game.id, self.monotonic(), team)
+        self._hockey_event("goal", game, team)
         if team != horn_team:
             # #311: live goals only; a shootout's headline score moves when decided.
             if game.is_live and not game.in_shootout:
@@ -2080,12 +2204,23 @@ class ScoreboardApp:
         if self.button is None:
             return
         if self.button.consume_short_press():
-            minutes = self.settings.button.mute_minutes
-            self._horn_muted_until = self.monotonic() + minutes * 60
-            log.info("Button: goal horn muted for %g minutes", minutes)
+            if self.alerts.showing is not None:
+                # An alert is up: the press ends it and its sound, once, and is not a mute (#657).
+                ended = self.alerts.dismiss()
+                self.horn.stop()
+                if ended is not None:
+                    self._emit_alert_dismissed(ended, "button")
+                log.info("Button: alert dismissed")
+            else:
+                self._mute_horn()
         if self.button.consume_long_press():
             log.info("Button: forcing next rotation")
             self.advance()
+
+    def _mute_horn(self) -> None:
+        minutes = self.settings.button.mute_minutes
+        self._horn_muted_until = self.monotonic() + minutes * 60
+        log.info("Button: goal horn muted for %g minutes", minutes)
 
     # -- goal detail (#122 phase 2) ---------------------------------------
 
@@ -2275,6 +2410,17 @@ class ScoreboardApp:
         seen |= keys
         if fresh:
             self._penalty = (game_id, self.monotonic(), fresh[-1])
+            game = next((g for g in self.games if g.id == game_id), None)
+            if game is not None:
+                last = fresh[-1]
+                self._hockey_event(
+                    "penalty",
+                    game,
+                    last.team_abbrev,
+                    infraction=last.desc_key,
+                    minutes=last.minutes,
+                    severity=last.severity,
+                )
 
     def _penalty_override(self) -> Scene | None:
         if self._penalty is None:
@@ -2347,6 +2493,9 @@ class ScoreboardApp:
         if kind is not None:
             log.info("%s %s%d: a %s streaker is on his way", favourite, code, count, kind)
             self._streaker_due = (kind, self.monotonic() + STREAKER_WAIT_SECONDS)
+            self._hockey_event(
+                "streak", game, favourite, streak={"code": code, "count": count}, kind=kind
+            )
 
     def _streaker_frame(self, scene: Scene, favourite: str) -> bool:
         """Draw the streaker over this frame if one is running; True while he moves.
@@ -2389,6 +2538,248 @@ class ScoreboardApp:
 
     def _football_scene(self) -> bool:
         return self._sport in FOOTBALL_SPORTS and self._fb() is not None
+
+    # -- alert pop-ins (#655) ------------------------------------------------
+
+    def submit_alert(self, message: AlertMessage) -> None:
+        """Hand the board an alert from any thread (the MQTT bridge, #656). It is queued on the
+        render thread's next ``tick()``; the caller has already validated it
+        (``alerts.parse_message``)."""
+        self._alert_inbox.put(message)
+
+    def _integrations_live(self) -> dict[str, Any]:
+        """The Integrations tab's live half (#660), read from the admin thread: the MQTT line and
+        a copy of the last events sent (the bus only ever inserts and trims a list)."""
+        return {"mqtt_status": self._mqtt_status(), "recent": list(self.events.recent)}
+
+    def _admin_test_alert(self, fields: dict[str, Any]) -> str | None:
+        """Queue a "Send test alert" from the admin page; the reason it was refused, or ``None``."""
+        try:
+            self.submit_alert(alerts_mod.parse_message(fields))
+        except alerts_mod.AlertError as exc:
+            return str(exc)
+        return None
+
+    def dismiss_alert(self, ident: str | None = None) -> None:
+        """Ask for the showing alert (or every one with ``ident``) to end, from any thread."""
+        self._alert_inbox.put(_Dismiss(ident))
+
+    def _sync_mqtt_state(self) -> None:
+        """Keep Home Assistant's view of the board current (#659): the discovery config and every
+        state on each (re)connect, then only the states that changed. Render thread only."""
+        bridge = self.mqtt_bridge
+        if bridge is None or not bridge.connected:
+            return
+        if bridge.take_announce():
+            self._published_states.clear()
+            self._announce_discovery(bridge)
+        for name, value in self._mqtt_states().items():
+            if self._published_states.get(name) != value and bridge.publish(
+                name, value, retain=True, qos=1
+            ):
+                self._published_states[name] = value
+
+    def _discovery_device(self, bridge: MqttBridge) -> ha_discovery.Device:
+        cfg = self.settings.mqtt
+        return ha_discovery.Device(
+            device_id=current_hostname(),
+            base=bridge.base,
+            prefix=cfg.discovery_prefix.strip("/") if cfg.discovery else "",
+            sw_version=installed_version() or "",
+        )
+
+    def _announce_discovery(self, bridge: MqttBridge) -> None:
+        device = self._discovery_device(bridge)
+        messages = ha_discovery.discovery_messages(device)
+        for topic, payload in messages:
+            bridge.publish_absolute(topic, payload)
+        log.info("Published %d Home Assistant discovery entities", len(messages))
+
+    def _mqtt_states(self) -> dict[str, str]:
+        """The retained state topics, name -> value."""
+        alert = self.alerts.showing
+        favourite = self.favourite_game_today()
+        if favourite is None:
+            lead = "none"
+        elif favourite.is_live:
+            lead = "live"
+        elif favourite.is_final:
+            lead = "final"
+        else:
+            lead = "pregame"
+        return {
+            ha_discovery.STATE_SCENE: self._shown_scene_kind or "unknown",
+            ha_discovery.STATE_BRIGHTNESS: str(
+                self._applied_brightness
+                if self._applied_brightness is not None
+                else self.settings.panel.brightness
+            ),
+            ha_discovery.STATE_MUTED: ha_discovery.bool_state(self._horn_muted()),
+            ha_discovery.STATE_NIGHT: ha_discovery.bool_state(self._night_mode_active()),
+            ha_discovery.STATE_LEAD_GAME: lead,
+            ha_discovery.STATE_ALERT: alert.alert.text if alert else "none",
+        }
+
+    def _publish_event(self, topic: str, payload: str) -> bool:
+        bridge = self.mqtt_bridge
+        return bridge is not None and bridge.publish(topic, payload, qos=1)
+
+    def _hockey_event(self, name: str, game: Game, team: str, **extra: Any) -> None:
+        """Emit a hockey event about ``team`` in ``game``; ``lead`` is whether it is the lead team's
+        (the horn team), the rest of the facts are the game as the board shows it now."""
+        cfg = self._hockey_cfg()
+        lead_team = getattr(cfg, "horn_team", cfg.favourite_team)
+        opponent = game.away if game.home.abbrev == team else game.home
+        self.events.emit(
+            name,
+            lead=bool(lead_team) and team == lead_team,
+            sport="hockey",
+            league="nhl",
+            team=team,
+            opponent=opponent.abbrev if opponent.abbrev != team else None,
+            followed=team != lead_team,
+            home=game.home.abbrev,
+            away=game.away.abbrev,
+            score={"home": game.home.score, "away": game.away.score},
+            period=game.period,
+            clock=game.clock_time,
+            color=color_hex(team_color(team)),
+            game_id=game.id,
+            **extra,
+        )
+
+    def make_mqtt_bridge(self) -> MqttBridge:
+        """The bridge for this board's ``[mqtt]`` settings; the caller sets ``mqtt_bridge``."""
+        return MqttBridge(
+            self._mqtt_settings(),
+            current_hostname(),
+            submit=self.submit_alert,
+            dismiss=self.dismiss_alert,
+            command=self._mqtt_command,
+            tile_set=self.tiles.set,
+            tile_clear=self.tiles.clear,
+        )
+
+    def _mqtt_command(self, name: str, payload: str) -> None:
+        """A command from the broker (paho's thread): only queue it for the render thread."""
+        if name == "mute" and payload.upper() in (ha_discovery.ON, ha_discovery.OFF):
+            self._alert_inbox.put(_MuteCommand(payload.upper() == ha_discovery.ON))
+        else:
+            log.info("Ignoring MQTT command %s %r", name, payload)
+
+    def _mqtt_settings(self) -> MqttSettings:
+        cfg = self.settings.mqtt
+        if not cfg.enabled:
+            return MqttSettings()
+        return MqttSettings(
+            host=cfg.host,
+            port=cfg.port,
+            username=cfg.username,
+            password=cfg.password,
+            tls=cfg.tls,
+            discovery_prefix=cfg.discovery_prefix,
+            base_topic=cfg.base_topic,
+        )
+
+    def _drain_alerts(self) -> None:
+        """Move what other threads submitted into the queue. Render thread only."""
+        self.alerts.profiles = profiles_by_name(self.settings.alerts.profiles)
+        while True:
+            try:
+                message = self._alert_inbox.get_nowait()
+            except queue.Empty:
+                return
+            if isinstance(message, _MuteCommand):
+                if message.on:
+                    self._mute_horn()
+                else:
+                    self._horn_muted_until = None
+                    log.info("Goal horn unmuted from Home Assistant")
+                continue
+            if isinstance(message, _Dismiss):
+                ended = self.alerts.dismiss(message.ident)
+                if ended is not None:
+                    self.horn.stop()
+                    self._emit_alert_dismissed(ended, "mqtt")
+                continue
+            if not self.settings.alerts.enabled:
+                log.info("Alerts are switched off; ignoring %r", message.text)
+                continue
+            alert = self.alerts.submit(message)
+            log.info("Alert queued: %s %r (%s)", alert.profile, alert.text, alert.source or "-")
+
+    @staticmethod
+    def _alert_live_game(scene: Scene) -> bool:
+        """Is a live game what the scene shows? Then an alert is the quiet band over it, else the
+        full-screen card (``docs/integrations-design.md`` 4.2)."""
+        if scene.kind == "intermission":
+            return True
+        if scene.kind == "game":
+            return scene.game is not None and scene.game.is_live
+        if scene.kind == "fb_scores":
+            return scene.fb_game is not None and scene.fb_game.is_live
+        return scene.kind in (
+            "fb_field",
+            "fb_halftime",
+            "fb_play",
+            "fb_playtext",
+            "fb_event",
+            "fb_redzone",
+        )
+
+    def _alert_for_frame(self, scene: Scene) -> Showing | None:
+        """The alert to draw over this frame, or ``None``. Advances the queue.
+
+        One that is already showing stays while a scene that forbids overlays (a goal, a QR code)
+        passes; it simply isn't drawn, and a new one waits for such a scene to end.
+        """
+        if self._demo_drawing:
+            demo = self._demo_alert
+            if demo is None or demo.age(self.monotonic()) >= alerts_mod.total_seconds(
+                demo.alert.seconds
+            ):
+                return None
+            return demo
+        if not self.settings.alerts.enabled:
+            self.alerts.clear()
+            return None
+        showing = self.alerts.advance(
+            can_show=scene.kind not in NO_OVERLAY_SCENES,
+            live_game=self._alert_live_game(scene),
+            night=self._night_mode_active(),
+        )
+        for started in self.alerts.pop_started():
+            self._play_alert_sound(started)
+            self.events.emit(
+                "alert_shown",
+                alert_id=started.id,
+                profile=started.profile,
+                text=started.text,
+                source=started.source or None,
+            )
+        if scene.kind in NO_OVERLAY_SCENES:
+            return None
+        return showing
+
+    def _emit_alert_dismissed(self, alert: alerts_mod.Alert, by: str) -> None:
+        self.events.emit("alert_dismissed", alert_id=alert.id, profile=alert.profile, by=by)
+
+    def _play_alert_sound(self, alert: alerts_mod.Alert) -> None:
+        """The sound of an alert that just began showing (#657). Deliberately not behind the goal
+        horn's button mute: that mute is for the game, an alert is something the owner asked for."""
+        if alert.sound != alerts_mod.SOUND_NONE:
+            self.horn.play_alert(alert.sound)
+
+    def _start_demo_alert(self, step: DemoStep) -> None:
+        """Start a step's alert as the step starts (#655): ``(profile, title, text)``."""
+        if step.alert is None:
+            self._demo_alert = None
+            return
+        profile, title, text = step.alert
+        manager = AlertManager(self.monotonic, profiles_by_name(()))
+        alert = manager.resolve(AlertMessage(text, profile, title))
+        presentation = alerts_mod.BAND if self._alert_live_game(step.scene) else alerts_mod.CARD
+        self._demo_alert = Showing(alert, self.monotonic(), presentation)
 
     # -- three stars (#156) -------------------------------------------------
 
@@ -2830,6 +3221,9 @@ class ScoreboardApp:
         if scene.kind == "dates":
             shown = pick_date(scene.date_views, offset, seconds)
             return dataclasses.replace(scene, date_views=(shown,))
+        if scene.kind == "tiles":
+            shown_tile = tiles_mod.pick(scene.tile_views, offset, seconds)
+            return dataclasses.replace(scene, tile_views=(shown_tile,))
         if scene.kind == "stocks":
             width, speed = self.renderer.width, self.settings.stocks.speed
             px = stocks_mod.scroll_px(scene.stock_views, offset, speed, width)
@@ -3045,6 +3439,8 @@ class ScoreboardApp:
             return self._dates_scene()
         if screen == "stocks":
             return self._stocks_scene()
+        if screen == "tiles":
+            return self._tiles_scene()
         if screen == "scores_grid":
             return Scene("scores", games=tuple(self.games)) if self.games else None
         return None
@@ -3067,6 +3463,12 @@ class ScoreboardApp:
         if not symbols or snapshot.fetched_at is None:
             return ()
         return stocks_mod.views(symbols, snapshot.quotes)
+
+    def _tiles_scene(self) -> Scene | None:
+        """The live tiles (#661), or None to skip the slot: nothing is reporting. Football's idle
+        rotation builds the same from ``self.tiles.views``."""
+        views = self.tiles.views()
+        return Scene("tiles", tile_views=views) if views else None
 
     def _stocks_scene(self) -> Scene | None:
         """The stock ticker (``stocks.py``), or None to skip the slot: no symbols or no quotes."""
@@ -3293,6 +3695,8 @@ class ScoreboardApp:
             cache_clearer=self.request_cache_clear,
             college_source=college_picker.fetch_table,
             college_cache=college_picker.CACHE_FILE,
+            integrations=self._integrations_live,
+            alert_submitter=self._admin_test_alert,
         )
 
     def _set_admin_yield(self, yielded: bool) -> None:
@@ -4073,9 +4477,17 @@ class ScoreboardApp:
             "demo mode": "on" if self._demo_mode else "off",
             "scene": "demo" if self._demo_mode else scene.kind,
             "current game": self._scene_game_label(scene),
+            "MQTT": self._mqtt_status(),
             **self._hockey_status(),
             **self._football_status(),
         }
+
+    def _mqtt_status(self) -> str:
+        if self.mqtt_bridge is None:
+            return "off"
+        return self.mqtt_bridge.status(
+            lambda t: self._format_time(datetime.fromtimestamp(t, self.tz))
+        )
 
     def _hockey_status(self) -> dict[str, str]:
         """The hockey half of the status box, always shown and labelled."""
@@ -4198,7 +4610,11 @@ class ScoreboardApp:
             self._begin_frame(("blank", self._applied_brightness))
             self.canvas.Clear()
             self.swap_canvas()
+            # Nobody sees alerts on a blank board: those that don't opt in are dropped, not held
+            # to pop in stale when the window ends (#655).
+            self.alerts.advance(can_show=False, live_game=False, night=True)
             self._overlay_animating = self._streaker_animating = False
+            self._alert_animating = False
             self._shootout_animating = False
             self._goal_animating = self._goal_building = self._fb_animating = False
             self._penalty_animating = self._penalty_building = False
@@ -4245,6 +4661,7 @@ class ScoreboardApp:
             or self._goal_building
             or self._fb_animating
             or self._penalty_building
+            or self._alert_animating
         ):
             return
         mirror.requested = False
@@ -4331,6 +4748,7 @@ class ScoreboardApp:
 
     def _draw_scene(self, scene: Scene) -> None:
         r = self.renderer
+        self._shown_scene_kind = scene.kind
         self._shootout_animating = False
         self._egg_animating = False
         self._scroll_animating = scene.scrolling
@@ -4354,8 +4772,18 @@ class ScoreboardApp:
             scene = self._april_fools_scene(scene)
         if scene.kind == "game":
             scene = dataclasses.replace(scene, game=self.with_situation(scene.game))
+        alert = self._alert_for_frame(scene)
+        self._alert_animating = alert is not None and alerts_mod.is_sliding(
+            alert.age(self.monotonic()), alert.alert.seconds
+        )
         self._begin_frame(
-            (scene, favourite, self.renderer.logos is not None, self._applied_brightness)
+            (
+                scene,
+                favourite,
+                self.renderer.logos is not None,
+                self._applied_brightness,
+                (alert.alert.uid, alert.presentation) if alert is not None else None,
+            )
         )
         if scene.kind == "game":
             game = scene.game
@@ -4465,6 +4893,8 @@ class ScoreboardApp:
                 r.draw_thanksgiving(self.canvas, now, abbrev, egg)
         elif scene.kind == "stocks" and scene.stock_views:
             r.draw_stocks(self.canvas, scene.stock_views, scene.scroll_px)
+        elif scene.kind == "tiles" and scene.tile_views:
+            r.draw_tile(self.canvas, scene.tile_views[0])
         elif scene.kind == "dates" and scene.date_views:
             r.draw_date(self.canvas, scene.date_views[0], self.clock())
         elif scene.kind == "address":
@@ -4483,6 +4913,14 @@ class ScoreboardApp:
             r.draw_message(self.canvas, "NO GAMES")
         self._draw_holiday_overlay(scene, favourite)
         self._streaker_animating = self._streaker_frame(scene, favourite)
+        if alert is not None:
+            alert_overlay.draw(
+                self.renderer,
+                self.canvas,
+                alert.alert,
+                alert.presentation,
+                alert.age(self.monotonic()),
+            )
         self.swap_canvas()
 
     def _shootout_frame_ages(self, game: Game) -> dict[int, float]:

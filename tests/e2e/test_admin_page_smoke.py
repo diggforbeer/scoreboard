@@ -1018,3 +1018,56 @@ def test_the_college_settings_card_fits_a_phone(admin_page_college_ranked):
             assert page.evaluate("document.documentElement.scrollWidth") <= 375
         finally:
             browser.close()
+
+
+def test_integrations_tab_saves_the_broker_and_a_profile_without_echoing_the_password(admin_page):
+    """The Integrations tab (#660): a broker edit and a profile edit each autosave to their own
+    table, the password is written once and never comes back to the page, and a typed port that
+    is out of range is held back."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_page()
+            frames = _sent_saves(page)
+            page.goto(admin_page.url)
+            page.get_by_role("button", name="Integrations").click()
+            page.wait_for_selector("#mqtt-host", timeout=15000)
+            assert page.locator("#mqtt-status").is_visible()
+
+            page.fill("#mqtt-host", "ha.local")
+            page.fill("#mqtt-username", "board")
+            page.fill("#mqtt-password", "s3cret")
+            page.fill("#mqtt-port", "70000")  # out of range: held back
+            page.wait_for_timeout(1500)
+            assert admin_page.config().get("mqtt", {}).get("port", 1883) != 70000
+            page.fill("#mqtt-port", "8883")
+            _wait_until(lambda: admin_page.config().get("mqtt", {}).get("port") == 8883)
+            mqtt = admin_page.config()["mqtt"]
+            assert (mqtt["host"], mqtt["username"], mqtt["password"]) == (
+                "ha.local",
+                "board",
+                "s3cret",
+            )
+            # The echo cleared the typed password: a later edit must not resend it.
+            page.wait_for_function("document.querySelector('#mqtt-password').value === ''")
+            count = len([f for f in frames if '"section":"mqtt"' in f and "s3cret" in f])
+            page.check("#mqtt-tls")
+            _wait_until(lambda: admin_page.config()["mqtt"].get("tls") is True)
+            assert len([f for f in frames if '"section":"mqtt"' in f and "s3cret" in f]) == count
+
+            # A shipped profile edited here becomes the owner's own row.
+            page.select_option("#alerts-sound-success", "none")
+            _wait_until(lambda: admin_page.config().get("alerts", {}).get("profiles"))
+            rows = admin_page.config()["alerts"]["profiles"]
+            assert [(r["name"], r["sound"]) for r in rows] == [("success", "none")]
+            page.get_by_role("button", name="Restore shipped").click()
+            _wait_until(lambda: "profiles" not in admin_page.config().get("alerts", {}))
+
+            page.uncheck("#events-goal")
+            _wait_until(
+                lambda: admin_page.config().get("integrations", {}).get("disabled") == ["goal"]
+            )
+        finally:
+            browser.close()

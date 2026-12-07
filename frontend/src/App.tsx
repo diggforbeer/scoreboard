@@ -3,6 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import { TYPING_DELAY_MS, useAutosave } from './autosave'
 import { LiveView, type PanelFrame } from './LiveView'
 import { AutosaveToast } from './AutosaveToast'
+import {
+  IntegrationsTab,
+  NO_INTEGRATIONS,
+  type AlertsConfig,
+  type EventsConfig,
+  type IntegrationsAvailable,
+  type IntegrationsData,
+  type IntegrationsLive,
+  type MqttConfig,
+} from './Integrations'
 
 // Python admin server (scoreboard.admin_server) -- one port serves both
 // this page's own production build and its WebSocket (#178 story 10); in
@@ -53,9 +63,10 @@ const ROTATION_SCREENS = [
   'address',
   'dates',
   'stocks',
+  'tiles',
 ] as const
 // The screens that belong to no sport (config.py's SHARED_SCREENS): either sport shows them.
-const SHARED_ROTATION_SCREENS = ['clock', 'dates', 'stocks'] as const
+const SHARED_ROTATION_SCREENS = ['clock', 'dates', 'stocks', 'tiles'] as const
 const HOCKEY_ROTATION_SCREENS = ROTATION_SCREENS.filter(
   (screen) => !(SHARED_ROTATION_SCREENS as readonly string[]).includes(screen),
 )
@@ -461,6 +472,14 @@ type ServerMessage =
   | { type: 'config'; section: 'college_teams'; data: CollegeTeams }
   | { type: 'config'; section: 'dates'; data: DatesConfig; available: DatesAvailable; max: number }
   | { type: 'config'; section: 'stocks'; data: StocksConfig; available: StocksAvailable }
+  | {
+      type: 'config'
+      section: 'integrations'
+      data: IntegrationsData
+      available: IntegrationsAvailable
+    }
+  | { type: 'integrations_status'; data: IntegrationsLive }
+  | { type: 'alert_test_sent' }
   | { type: 'config'; section: 'status'; data: StatusConfig }
   | { type: 'config'; section: 'panel'; data: PanelConfig }
   | { type: 'config'; section: 'night_mode'; data: NightModeConfig }
@@ -1332,6 +1351,34 @@ function App() {
   })
   const [datesMax, setDatesMax] = useState(10)
 
+  const [mqttState, mqttSave] = useAutosave<MqttConfig>((v) => {
+    const { password_set: _set, ...data } = v
+    // The password goes only when typed (or cleared on purpose); the server keeps the old one.
+    if (!data.password) delete data.password
+    if (!data.clear_password) delete data.clear_password
+    return save('mqtt', data)
+  }, NOT_CONNECTED_ERROR)
+  const [eventsState, eventsSave] = useAutosave<EventsConfig>(
+    (v) => save('integrations', v),
+    NOT_CONNECTED_ERROR,
+  )
+  const [alertsState, alertsSave] = useAutosave<AlertsConfig>(
+    (v) => save('alerts', v),
+    NOT_CONNECTED_ERROR,
+  )
+  const [integrationsAvailable, setIntegrationsAvailable] =
+    useState<IntegrationsAvailable>(NO_INTEGRATIONS)
+  const [integrationsLive, setIntegrationsLive] = useState<IntegrationsLive>({
+    mqtt_status: '',
+    recent: [],
+  })
+  const [alertTestMessage, setAlertTestMessage] = useState<{ text: string; ok: boolean } | null>(
+    null,
+  )
+  const [alertSoundMessage, setAlertSoundMessage] = useState<{ text: string; ok: boolean } | null>(
+    null,
+  )
+
   const [stocksState, stocksSave] = useAutosave<StocksConfig>(
     (v) => save('stocks', v),
     NOT_CONNECTED_ERROR,
@@ -1403,7 +1450,7 @@ function App() {
 
   // Two pages don't justify a router (#193): plain view state.
   const [page, setPage] = useState<
-    'home' | 'idle' | 'display' | 'audio' | 'holidays' | 'setup' | 'cache' | 'logs'
+    'home' | 'idle' | 'display' | 'audio' | 'holidays' | 'integrations' | 'setup' | 'cache' | 'logs'
   >('home')
   const [cacheItems, setCacheItems] = useState<CacheItem[] | null>(null)
   const [logLines, setLogLines] = useState<LogEntry[]>([])
@@ -1417,6 +1464,8 @@ function App() {
   )
 
   const socketRef = useRef<WebSocket | null>(null)
+  // The profile whose sound is uploading from the Integrations tab (shares upload_horn).
+  const alertUploadRef = useRef<string | null>(null)
   const hornTestTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hornActionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // The websocket's onmessage closure is created once (empty effect deps
@@ -1437,6 +1486,9 @@ function App() {
       holidaySave,
       datesSave,
       stocksSave,
+      mqttSave,
+      eventsSave,
+      alertsSave,
     ]
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -1492,6 +1544,13 @@ function App() {
               stocksSave.receiveConfig(message.data)
               setStocksAvailable(message.available)
             }
+            else if (message.section === 'integrations') {
+              mqttSave.receiveConfig(message.data.mqtt)
+              eventsSave.receiveConfig(message.data.events)
+              alertsSave.receiveConfig(message.data.alerts)
+              setIntegrationsAvailable(message.available)
+              setIntegrationsLive(message.data.live)
+            }
             else if (message.section === 'status') setStatus(message.data)
             else if (message.section === 'panel') setPanel(message.data)
             else if (message.section === 'night_mode') nightModeSave.receiveConfig(message.data)
@@ -1541,6 +1600,9 @@ function App() {
             else if (message.section === 'teams') teamsSave.receiveSaved()
             else if (message.section === 'dates') datesSave.receiveSaved()
             else if (message.section === 'stocks') stocksSave.receiveSaved()
+            else if (message.section === 'mqtt') mqttSave.receiveSaved()
+            else if (message.section === 'integrations') eventsSave.receiveSaved()
+            else if (message.section === 'alerts') alertsSave.receiveSaved()
             else if (message.section === 'football_rotation') footballRotationSave.receiveSaved()
             else if (message.section === 'status') setStatusSaveStatus('saved')
             else if (message.section === 'panel') setPanelSaveStatus('saved')
@@ -1550,6 +1612,15 @@ function App() {
             else if (message.section === 'holiday') holidaySave.receiveSaved()
             break
           case 'horn_uploaded':
+            if (alertUploadRef.current) {
+              const slug = alertUploadRef.current
+              alertUploadRef.current = null
+              setAlertSoundMessage({
+                text: `Uploaded the sound for ${slug}. Choose "${slug}" in its Sound list to use it.`,
+                ok: true,
+              })
+              break
+            }
             setHornUploading(false)
             setHornUploadMessage({
               text: `Uploaded ${message.name}${message.note ? ` (${message.note})` : ''}.`,
@@ -1558,6 +1629,12 @@ function App() {
             break
           case 'horn_list':
             setHornList(message.horns)
+            break
+          case 'integrations_status':
+            setIntegrationsLive(message.data)
+            break
+          case 'alert_test_sent':
+            setAlertTestMessage({ text: 'Sent: it is on the panel now.', ok: true })
             break
           case 'horn_played':
             setHornActionBusy(null)
@@ -1599,6 +1676,9 @@ function App() {
               setLogError(message.message)
             } else if (message.section === 'live_view') {
               setLiveViewError(message.message)
+            } else if (message.section === 'horn_upload' && alertUploadRef.current) {
+              alertUploadRef.current = null
+              setAlertSoundMessage({ text: message.message, ok: false })
             } else if (message.section === 'horn_upload') {
               setHornUploading(false)
               setHornUploadMessage({ text: message.message, ok: false })
@@ -1618,6 +1698,14 @@ function App() {
               datesSave.receiveError(message.message)
             } else if (message.section === 'stocks') {
               stocksSave.receiveError(message.message)
+            } else if (message.section === 'mqtt') {
+              mqttSave.receiveError(message.message)
+            } else if (message.section === 'integrations') {
+              eventsSave.receiveError(message.message)
+            } else if (message.section === 'alerts') {
+              alertsSave.receiveError(message.message)
+            } else if (message.section === 'alert_test') {
+              setAlertTestMessage({ text: message.message, ok: false })
             } else if (message.section === 'status') {
               setStatusSaveStatus('error')
               setStatusSaveError(message.message)
@@ -1687,11 +1775,27 @@ function App() {
     teamsSave,
     datesSave,
     stocksSave,
+    mqttSave,
+    eventsSave,
+    alertsSave,
     nightModeSave,
     wifiSave,
     rotationSave,
     holidaySave,
   ])
+
+  // The Integrations tab refreshes the MQTT line and the recent events while it is up.
+  useEffect(() => {
+    if (page !== 'integrations' || connection !== 'open') return
+    const ask = () => {
+      if (socketRef.current?.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({ type: 'integrations_status' }))
+      }
+    }
+    ask()
+    const timer = setInterval(ask, 5000)
+    return () => clearInterval(timer)
+  }, [page, connection])
 
   // The Cache tab asks for what is cached when it opens and every few seconds while it is up.
   useEffect(() => {
@@ -1950,6 +2054,39 @@ function App() {
     reader.readAsDataURL(hornUploadFile)
   }
 
+  function sendAlertTest(fields: { profile: string; title: string; text: string }) {
+    setAlertTestMessage(null)
+    if (socketRef.current?.readyState !== WebSocket.OPEN) {
+      setAlertTestMessage({ text: NOT_CONNECTED_ERROR, ok: false })
+      return
+    }
+    socketRef.current.send(JSON.stringify({ type: 'alert_test', ...fields }))
+  }
+
+  function uploadAlertSound(slug: string, file: File) {
+    setAlertSoundMessage(null)
+    if (file.size > HORN_MAX_BYTES) {
+      setAlertSoundMessage({ text: 'File is too large (max 8 MB).', ok: false })
+      return
+    }
+    const socket = socketRef.current
+    if (socket?.readyState !== WebSocket.OPEN) {
+      setAlertSoundMessage({ text: NOT_CONNECTED_ERROR, ok: false })
+      return
+    }
+    alertUploadRef.current = slug
+    const reader = new FileReader()
+    reader.onerror = () => {
+      alertUploadRef.current = null
+      setAlertSoundMessage({ text: 'Could not read the file.', ok: false })
+    }
+    reader.onload = () => {
+      const data = String(reader.result).split(',', 2)[1] ?? ''
+      socket.send(JSON.stringify({ type: 'upload_horn', team: `alert_${slug}`, data }))
+    }
+    reader.readAsDataURL(file)
+  }
+
   function setDemoMode(enabled: boolean) {
     if (socketRef.current?.readyState !== WebSocket.OPEN) return
     socketRef.current.send(JSON.stringify({ type: 'demo_mode', enabled }))
@@ -2055,7 +2192,7 @@ function App() {
       </div>
 
       <ul className="nav nav-tabs mb-4">
-        {(['home', 'idle', 'display', 'audio', 'holidays', 'setup', 'cache', 'logs'] as const).map((name) => (
+        {(['home', 'idle', 'display', 'audio', 'holidays', 'integrations', 'setup', 'cache', 'logs'] as const).map((name) => (
           <li className="nav-item" key={name}>
             <button
               type="button"
@@ -2069,6 +2206,7 @@ function App() {
                   display: 'Display',
                   audio: 'Audio',
                   holidays: 'Holiday Cheer',
+                  integrations: 'Integrations',
                   setup: 'Setup',
                   cache: 'Cache',
                   logs: 'Logs',
@@ -3751,6 +3889,27 @@ function App() {
             )}
           </div>
         </div>
+      )}
+
+      {page === 'integrations' && (
+        <IntegrationsTab
+          mqtt={mqttState.value}
+          mqttSection={mqttSave}
+          events={eventsState.value}
+          eventsSection={eventsSave}
+          alerts={alertsState.value}
+          alertsSection={alertsSave}
+          available={integrationsAvailable}
+          live={integrationsLive}
+          uploadedSounds={hornList
+            .map((h) => h.team)
+            .filter((t) => t.startsWith('alert_'))
+            .map((t) => t.slice('alert_'.length))}
+          soundMessage={alertSoundMessage}
+          onUploadSound={uploadAlertSound}
+          onSendTest={sendAlertTest}
+          testMessage={alertTestMessage}
+        />
       )}
 
       {page === 'cache' && (

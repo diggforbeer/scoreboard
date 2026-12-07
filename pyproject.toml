@@ -42,6 +42,8 @@ dev = [
     # button.py's tests drive the real gpiozero.Button through its MockFactory;
     # on the board it comes from apt (python3-gpiozero), same as smbus above.
     "gpiozero>=1.6",
+    # mqtt_bridge.py imports it lazily; its tests use a fake client, the board gets it from apt.
+    "paho-mqtt>=2.0",
 ]
 # tests/e2e/ (#178 story 10's own follow-up): a real Chromium browser
 # against a real admin_server.py subprocess serving a real frontend/dist

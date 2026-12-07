@@ -1247,6 +1247,160 @@ screens are 128px only).
   (the Idle rotation, Important dates and Stock ticker cards, moved off Home) has the "Stock ticker" card (`StocksCard`), which holds a new row back until it has a symbol and offers "Add to rotation" when the
   rotation lacks a `stocks` row, as the dates card does.
 
+## Alert pop-ins (epic #654, design in `docs/integrations-design.md`)
+
+Anything that hands the board an `AlertMessage` (`ScoreboardApp.submit_alert`, thread-safe: it only
+queues; `tick()` drains on the render thread) gets a short **overlay**, not a scene: drawn after the
+scene like the holiday art and the streaker (`_draw_scene` -> `alert_overlay.draw`), by the owner's
+call "like the red-zone indication: pops in fast, not annoying". The presentation is decided when an
+alert *starts* and held: **`band`** (bottom 11 rows) over a live game, **`card`** (whole panel) over
+anything else (`_alert_live_game`). Never over `NO_OVERLAY_SCENES` (a goal, penalty, three stars, the
+Wi-Fi screens): a waiting alert waits, its ttl running; one already showing just isn't drawn.
+
+- **`alerts.py` is the whole rule set and is pure** (also what the Android `Engine` uses): `parse_message`
+  / `decode_payload` (strict about known fields, reject whole with a reason; unknown keys ignored;
+  text is capitals + `TEXT_CHARS`, 22 chars, title 16), `AlertProfile` / `DEFAULT_PROFILES` /
+  `parse_profiles` (forgiving, like the rest of the loader), `AlertManager` (one at a time, queue cap 5,
+  same `id` replaces, ttl drops the unseen, night-mode window drops those whose profile has no
+  `night_mode`), `RateLimiter` (for the bridge), the slide timeline (`shown_fraction`, `is_sliding`).
+- **A message names a profile; icon, colour, hold and sound come from it.** A sender can override icon
+  and colour but never the sound, so nothing remote can pick a file or fire the goal horn. An unknown
+  profile falls back to `default`, logged. `[[alerts.profiles]]` rows replace a shipped one of the same
+  name; `[alerts] enabled` is the switch.
+- **Drawing** (`display/alert_overlay.py`, icons in `display/alert_icons.py`) is a pure function of age,
+  clipped, and draws text only once the shape has settled (`DrawText` runs in C++ on the real panel and
+  can't be clipped). Slides are `SLIDE_SECONDS` (0.25) each; `_alert_animating` holds the fast loop only
+  for those, and the Live view waits for it (the alert's uid and presentation are in the snapshot key).
+- A blank board (night mode at `dim_brightness = 0`) drops non-opt-in alerts instead of holding them to
+  pop in stale at dawn. Demo steps carry `DemoStep.alert = (profile, title, text)`; `screens.md` has the
+  section, images are `docs/screens/alert_*.png`.
+- Not verified on hardware (#4, #663): the slide's cost at 20fps on a Pi 4.
+
+## MQTT bridge (#656, epic #654)
+
+`mqtt_bridge.py` is the board's one link to a broker (usually Home Assistant's Mosquitto) and a **shell
+module** (in `tests/test_engine.py`'s `SHELL` set). `[mqtt]` (`config.MqttConfig`: `enabled`, `host`, `port`,
+`username`, `password`, `tls`, `discovery_prefix`, `base_topic`); **no `host` means the feature is off and no
+thread runs**. `__main__` builds it (`app.make_mqtt_bridge()`, like the alias publisher; tests and `--demo`
+never connect), `run()` starts it, `shutdown()` stops it, and a config reload calls `configure()`, which
+restarts only when the connection's own settings changed.
+
+- **Topics** under `scoreboard/<hostname>/` (`base_topic` overrides): `availability` (retained, last-will
+  `offline`), `alert/set` and `alert/dismiss` in, `alert/error` out (`{reason, id?}` for a rejected message).
+  The rest of the contract (events, state, discovery) is #658/#659.
+- **The paho thread only queues.** `loop_start()` is paho's own network thread (it reconnects with
+  1-60 s backoff by itself); the callbacks validate with `alerts.decode_payload` / `parse_message` and a
+  `RateLimiter`, then call `app.submit_alert` / `app.dismiss_alert`, which put on the render thread's inbox
+  (`_alert_inbox`, `_Dismiss` for a dismiss). Same rule as `button.py` and `admin_server.py`.
+- **paho is an optional, lazy import**: missing means the status line says so and the board carries on. It
+  is `python3-paho-mqtt` in the image layer (a board flashed before this needs a **reflash**: the updater
+  can't install apt packages, #284) and `paho-mqtt>=2` in the dev extras. **Both 1.x (Debian's `python3-paho-mqtt` is 1.x) and 2.x work**: the factory skips `CallbackAPIVersion` when paho has none, and `_on_connect` reads a 1.x int return code or a 2.x `ReasonCode`.
+  Debian trixie's packaged version is unverified (#663).
+- **Status** is one `MQTT` line in Board status (`connected to host:port since ...`, `disconnected ... since
+  ...`, `off`); it never includes the user name or password.
+- Tests use a fake client (`tests/test_mqtt_bridge.py`, `tests/test_app_mqtt.py`): no broker in CI. Not
+  verified against a real broker or Home Assistant (#663).
+
+## Home Assistant docs and the Bambu blueprint (#662, epic #654)
+
+`docs/home-assistant.md` is the owner-facing how-to (broker, `[mqtt]`, topics, the alert fields, profiles,
+the button rule, troubleshooting); `docs/home-assistant/bambu_print_alerts.yaml` is the blueprint. **There is
+no Bambu code on the board**: the blueprint maps ha-bambulab's print status (`finish` / `failed` / `pause`,
+inputs because they are the integration's words, unverified against a printer, #663) to the `success` /
+`error` / `warning` profiles and publishes to `alert/set`. When the topic contract or the alert fields
+change, change that page in the same PR. A direct in-process Bambu source is #664.
+
+## Alert sounds and the button (#657, epic #654)
+
+A profile's `sound` is `none`, `ding` (the shipped secondary sound) or a slug whose upload is `alert_<slug>`
+(`GoalHornPlayer.play_alert`; with no upload it falls back to the ding). It starts when the alert **starts
+showing** (`_alert_for_frame` -> `alerts.pop_started()`), so a queued alert is silent until its turn. It is
+**not** behind `[audio] ding` (that is about other people's scores) and **not behind the goal horn's button
+mute** (owner's call: the mute is for the game; an alert is something the owner asked for). Slots on the
+Audio tab are the keys `alert_<slug>` (`admin_server._horn_stem` accepts exactly that shape, so nothing
+path-like reaches a file name; uploaded ones are listed with the others).
+
+`GoalHornPlayer` keeps the `Popen` handle of the one alert sound (`_popen` now returns it) so `stop()` can end
+it; a new alert's sound cuts the old one. **A short press while an alert is showing dismisses that alert and
+its sound once and does not start the horn mute** (`handle_button`); with no alert up it mutes as before. An
+MQTT `alert/dismiss` (`app.dismiss_alert`) ends the sound too, only when an alert was actually showing. Not
+verified on USB audio hardware (#4): that `terminate()` stops `aplay` promptly.
+
+## Outbound events (#658, epic #654)
+
+`events.py` is pure: the catalogue (`EVENTS`: `goal`, `opponent_goal`, `touchdown`, `field_goal`,
+`penalty`, `game_start`, `intermission`, `final`, `streak`, `champion`, `alert_shown`, `alert_dismissed`),
+`EventSettings` (`[integrations]`: `enabled`, `lead_only`, `disabled = [...]`; unknown names dropped with a
+warning), `build_payload` (`{v, event, id, ts, ...}`, `None` fields dropped, no secret or network detail) and
+`EventBus` (filters, numbers `<hostname>-<epoch>-<n>`, publishes `event/<name>` QoS 1, **never retained**; keeps the
+last 20 in `recent` for the admin page, #660). `app.events` is the bus and `_publish_event` hands it to the
+bridge, which returns False while disconnected: **an event while the broker is down is dropped, not queued**,
+so nothing replays hours late.
+
+**Emit where the horn fires, never where the feed is read**, so an event inherits the broadcast delay and the
+baseline-without-firing rule of the thing it announces: `_on_goal`, `_detect_opponent_goal` (its own
+`opponent_goal`, `against` = the favourite), `_on_football_sound` (before the button mute),
+`_on_champion`, `_detect_penalties`, `_queue_streaker`, the watched first-time-final branch
+(`_emit_final`, `result` win/loss/otl), and `_note_game_events` (`game_start` needs the game seen
+pre-game first, `intermission` needs the previous poll not in one; a restart mid-either stays quiet).
+`lead` is true for the lead (horn) team's event, `followed` for another followed team's; HA filters, or
+`lead_only` does it on the board. **The horn-mute button does not silence events** (a muted horn is about the
+room). The goal scorer is not in v1 (a later `goal_detail` event). Alert events have no `lead`. Not verified
+against a real broker (#663).
+
+## Home Assistant discovery and state (#659, epic #654)
+
+`ha_discovery.py` is pure: `discovery_messages(Device)` builds the retained config for **one HA device per board**
+(an `event` entity per catalogue event reading `event/<name>`, sensors `scene` / `brightness` / `lead_game` /
+`alert`, binary sensor `night_mode`, a `mute` switch, a `dismiss_alert` button) and names the state topics.
+`[mqtt] discovery` (default on) and `discovery_prefix` (default `homeassistant`; empty = none) control it.
+
+`ScoreboardApp._sync_mqtt_state` (render thread, each tick) publishes discovery plus every state when the bridge
+says it (re)connected (`take_announce`, once per connect: a restarted broker may have lost the retained ones),
+then only **changed** states, retained, QoS 1 (`_mqtt_states`; `scene` is the kind last drawn, `lead_game` is
+`none` / `pregame` / `live` / `final` for the **hockey** favourite's game today: football's is not built).
+**The one command is `cmd/mute`** (`ON` / `OFF` = the button's horn mute, `_MuteCommand` on the inbox like a
+dismiss, so paho's thread never mutates). There is deliberately **no brightness number**: setting it from
+outside would fight the ambient sensor, night mode and the saved setting. Entity payloads follow HA's schema
+(tests check the shape) but have **not been checked against a real HA** (#663).
+
+## Tiles (#661, epic #654)
+
+`tiles.py` is pure (`parse_tile`, `TileStore`, `pick`): a tile is `{id, label, value, progress, icon, color,
+ttl_seconds}` sent to MQTT `tile/set` (`tile/clear` removes one or all, `tile/error` answers a refusal), kept
+by id (same id replaces in place and restarts its ttl; cap `TILES_MAX` 8, the oldest id makes room; ttl 5-3600,
+default 120). The paho thread only validates and stores (own rate limit `TILE_RATE_LIMIT`); the render thread
+reads `app.tiles.views()`. It shows only on the opt-in `tiles` rotation screen (`SHARED_SCREENS`, either
+sport's turn; football's idle screens are 128px only), the slot shared evenly between live tiles and skipped
+with none: `Renderer.draw_tile`, demo steps `tiles_progress` / `tiles_value`. Not an overlay and no sound.
+Unverified against a real broker or HA (#663).
+
+## Integrations tab (#660, epic #654)
+
+The admin page's Integrations tab (`frontend/src/Integrations.tsx`, wired in `App.tsx`) edits `[mqtt]`,
+`[alerts]` (the switch and `[[alerts.profiles]]`) and `[integrations]` (the event switches). The server sends
+**one** `integrations` config message, **last on connect** (so `_skip_initial` is 18; `stocks` stays the 17th),
+and each card autosaves its own table through a save section of its own: `mqtt`, `alerts`, `integrations`, all
+answered by re-sending that one message.
+
+- **The password never leaves the board.** The payload has `password_set` only; a save writes `password` only when
+  it is a non-empty string (the page has no old value to send back) and `clear_password: true` removes it. An
+  empty string is ignored on purpose, so a form that sends the field blank can't wipe it.
+- **Profiles:** the page shows the effective list (shipped rows with the owner's laid over them) with
+  `shipped`/`custom` flags. A save sends the whole list; the server drops any row identical to the shipped profile
+  of that name, so only real overrides reach `[[alerts.profiles]]` (`Settings.save` writes the list as an array of
+  tables, `color` as `#rrggbb`, an empty list removes the key). Removing a row you wrote restores the shipped one.
+  Rejected whole on the first bad row, like `[[teams]]`.
+- **Sounds:** a profile's Sound menu offers `none`, `ding` and every uploaded `alert_<slug>`; the per-profile
+  upload reuses `upload_horn` with team `alert_<profile>` (a ref in `App.tsx` routes its reply to the tab's own
+  message, not the Audio tab's). The Audio tab's sounds list shows these uploads too.
+- **Live half:** `integrations_status` (asked every 5 s while the tab is up) returns the MQTT line and
+  `app.events.recent` (`AdminServer(integrations=..., alert_submitter=...)`, module globals like the other
+  providers; empty with no live app). **Send test alert** (`alert_test`) goes through `alerts.parse_message` and
+  `submit_alert`, so a refused one comes back with its reason; the source is `admin page`.
+- Tests: `tests/test_admin_integrations.py`; one e2e round trip (`test_integrations_tab_saves_...`). Not verified
+  against a real broker (#663).
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;
@@ -2180,7 +2334,7 @@ when it was written; that history is left as-is rather than rewritten.
   updated by the in-app update, since that doesn't install these files;
   only a reflash replaces it. The "unknown" notice repeats for each
   release rather than being shown once. Not verified on hardware (#4).
-- **Tabs (#449): Home | Display | Audio | Holiday Cheer | Setup | Cache | Logs.**
+- **Tabs (#449): Home | Display | Audio | Holiday Cheer | Integrations | Setup | Cache | Logs** (Integrations: #660, below).
   Split by how often a person touches a setting, not by feature. Home: status,
   Live view, My teams, idle rotation. Display: screens/logos, game timing,
   football between-game settings, brightness, night mode. Setup (set once): Panel hardware,

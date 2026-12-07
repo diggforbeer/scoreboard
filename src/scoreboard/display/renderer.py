@@ -31,7 +31,8 @@ from ..hockey.models import (
 )
 from ..important_dates import DateView, countdown_text, years_text
 from ..stocks import DETAIL_CHAR_WIDTH, GAP, StockView, block_width, scrolls, strip_width
-from . import date_icons, goal_light
+from ..tiles import TileView
+from . import alert_icons, date_icons, goal_light
 from . import penalty as penalty_screen
 from .fonts import FontSet, text_width
 from .logos import Logo, LogoLibrary, LogoSet
@@ -1739,6 +1740,67 @@ class Renderer:
             else:
                 edge.append((0, 0, 7, self.height))
             date_icons.draw_confetti(canvas, tick, edge, self.width, self.height)
+
+    #: A tile's progress bar: three rows at the foot of the panel, its right end at the edge.
+    TILE_BAR_ROWS = 3
+    TILE_ICON_SCALE = 2
+
+    def draw_tile(self, canvas: Any, view: TileView) -> None:
+        """The ``tiles`` rotation screen (#661): one readout, the icon on the left, the label over
+        the value on the right and, when the sender gave a ``progress``, a bar along the bottom.
+
+        Static, so it runs at the normal 2fps loop. With no room beside the icon (a single 64px
+        panel) the text is centred alone. The bar is one pixel of outline round a fill in the
+        tile's colour; the fill is whole pixels, rounded down, so 100% is the only full bar.
+        """
+        canvas.Clear()
+        icon_px = alert_icons.SIZE * self.TILE_ICON_SCALE
+        has_icon = self.width >= 128
+        left = 3 + icon_px + 5 if has_icon else 2
+        room = self.width - left - 2
+        centre = left + room // 2
+        if has_icon:
+            alert_icons.draw_icon(
+                canvas,
+                view.icon,
+                view.color,
+                3,
+                (self.height - icon_px) // 2 - (2 if view.progress is not None else 0),
+                self.width,
+                self.height,
+                self.TILE_ICON_SCALE,
+            )
+        label = self._cut_text(self.fonts.medium, view.label, room)
+        bar = view.progress is not None
+        label_y, value_y = (10, 22) if bar else (12, 26)
+        self.text_center(canvas, self.fonts.medium, centre, label_y, view.color, label)
+        if view.value:
+            font = next(
+                (
+                    f
+                    for f in (self.fonts.large, self.fonts.medium)
+                    if text_width(f, view.value) <= room
+                ),
+                self.fonts.small,
+            )
+            self.text_center(
+                canvas, font, centre, value_y, WHITE, self._cut_text(font, view.value, room)
+            )
+        if bar:
+            self._draw_tile_bar(canvas, left, self.width - 3, view)
+
+    def _draw_tile_bar(self, canvas: Any, x0: int, x1: int, view: TileView) -> None:
+        rows = self.TILE_BAR_ROWS
+        top = self.height - rows - 1
+        inner = x1 - x0 - 1
+        filled = int(inner * (view.progress or 0.0) / 100.0)
+        for y in range(top, top + rows):
+            self.hline(canvas, x0, x1, y, DIM)
+        self.vline(canvas, x0, top, top + rows - 1, SUBDUED)
+        self.vline(canvas, x1, top, top + rows - 1, SUBDUED)
+        if filled > 0:
+            for y in range(top, top + rows):
+                self.hline(canvas, x0 + 1, x0 + filled, y, view.color)
 
     @staticmethod
     def _cut_text(font: Any, text: str, room: int) -> str:

@@ -37,6 +37,7 @@ from .hockey.models import (
 from .important_dates import DateView
 from .scene import Scene
 from .stocks import StockView, strip_width
+from .tiles import TileView
 
 
 def _meetings(now: datetime) -> tuple[MeetingResult, ...]:
@@ -129,6 +130,9 @@ class DemoStep(NamedTuple):
     #: A streaker (#333) -- ``happy`` or ``mopey`` -- to start on its lap as the step starts,
     #: in the favourite's jersey.
     streaker: str | None = None
+    #: An alert pop-in (#655) to start as the step starts: ``(profile, title, text)``. It slides
+    #: over the step's scene, as the band over a live game and as the card over anything else.
+    alert: tuple[str, str, str] | None = None
 
 
 def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
@@ -388,6 +392,21 @@ def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
         ("dates_heart", Scene("dates", date_views=(DateView("NATE & EM", "heart", 1, 9),)), {}),
         ("dates_gift", Scene("dates", date_views=(DateView("XMAS GIFTS", "gift", 21),)), {}),
         ("dates_star", Scene("dates", date_views=(DateView("BIG TRIP", "star", 30),)), {}),
+        (
+            "tiles_progress",
+            Scene(
+                "tiles", tile_views=(TileView("PRINTING", "62%", 62.0, "printer", (60, 220, 90)),)
+            ),
+            {},
+        ),
+        (
+            "tiles_value",
+            Scene(
+                "tiles",
+                tile_views=(TileView("WASHER", "12 MIN LEFT", None, "washer", (80, 160, 255)),),
+            ),
+            {},
+        ),
         *(
             (
                 f"stocks_{name}",
@@ -438,6 +457,27 @@ def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
             {},
         ),
         ("wifi_join_failed", Scene("wifi_join", wifi_join_status="failed"), {}),
+        # Alert pop-ins (#655): the band over a live game, the card over anything else.
+        (
+            "alert_band_success",
+            Scene("game", live),
+            {"alert": ("success", "", "PRINT DONE: BENCHY")},
+        ),
+        (
+            "alert_band_error",
+            Scene("game", live),
+            {"alert": ("error", "PRINT FAILED", "SPAGHETTI")},
+        ),
+        (
+            "alert_card_clock",
+            Scene("clock"),
+            {"alert": ("success", "PRINT DONE", "BENCHY")},
+        ),
+        (
+            "alert_card_doorbell",
+            Scene("no_games"),
+            {"alert": ("doorbell", "", "FRONT DOOR")},
+        ),
     ]
     return [DemoStep(scene, name=name, **options) for name, scene, options in steps]
 

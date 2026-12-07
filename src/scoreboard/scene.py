@@ -29,6 +29,7 @@ from .hockey.models import (
     TeamLeaders,
 )
 from .important_dates import DateView
+from .tiles import TileView
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +42,7 @@ class Scene:
     ``conference_leaders``, ``division``, ``wildcard``, ``matchup``, ``matchup_meetings``,
     ``leaders``, ``scores``, ``clock``, ``christmas_tree``, ``thanksgiving``, ``no_games``,
     ``connecting``, ``no_data``, ``ap_setup``, ``wifi_join``, ``address``, ``dates``,
-    ``stocks``.
+    ``stocks``, ``tiles``.
 
     Football mode (football) adds the ``fb_`` kinds listed in ``football.mode.FB_SCENE_KINDS``,
     documented in ``football_screen.md`` rather than ``screens.md``.
@@ -106,6 +107,9 @@ class Scene:
     #: Set only for ``dates`` (#524) -- the important dates inside their window, nearest first
     #: (a rotation slot narrows it to the one being shown).
     date_views: tuple[DateView, ...] = ()
+    #: Set only for ``tiles`` (#661) -- the live tiles (a rotation slot narrows it to the one
+    #: being shown).
+    tile_views: tuple[TileView, ...] = ()
     #: Set only for ``stocks`` -- the ticker's stocks as drawn; ``scroll_px`` is how far the strip
     #: has moved left and ``scrolling`` keeps the loop fast while it does.
     stock_views: tuple[stocks_mod.StockView, ...] = ()

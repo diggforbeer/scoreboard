@@ -98,6 +98,15 @@ class RecordingHorn:
         self.ding_calls = 0
         self.football_calls: list[str] = []
         self.football_college: list[bool] = []
+        self.alert_calls: list[str] = []
+        self.stops = 0
+
+    def play_alert(self, sound: str) -> bool:
+        self.alert_calls.append(sound)
+        return True
+
+    def stop(self) -> None:
+        self.stops += 1
 
     def play_football(self, kind: str, college: bool = False) -> bool:
         self.football_calls.append(kind)

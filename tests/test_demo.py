@@ -37,6 +37,7 @@ EVERY_KIND = {
     "address",
     "dates",
     "stocks",
+    "tiles",
     "no_games",
     "no_data",
     "ap_setup",

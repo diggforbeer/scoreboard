@@ -194,6 +194,9 @@ def test_a_real_run_fetches_on_a_worker_thread_but_the_demo_does_not(monkeypatch
         def __init__(self, settings, backend=None, **kwargs):
             made.append(kwargs)
 
+        def make_mqtt_bridge(self):
+            return None
+
         def install_signal_handlers(self):
             pass
 

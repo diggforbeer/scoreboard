@@ -27,6 +27,7 @@ from ..delay import DelayQueue
 from ..important_dates import pick as pick_date
 from ..stocks import is_moving as stocks_is_moving
 from ..stocks import scroll_px as stocks_scroll_px
+from ..tiles import pick as pick_tile
 from .api import LEAGUE_COLLEGE, LEAGUE_NFL, MIN_POLL_SECONDS
 from .bowls import is_title_game, winner_of
 from .director import Director, Timings, timings_from
@@ -114,6 +115,7 @@ class FootballMode:
         on_sound: Callable[[Any], None] | None = None,
         on_champion: Callable[[FbGame], None] | None = None,
         dates: Callable[[], Sequence[Any]] = lambda: (),
+        tiles: Callable[[], Sequence[Any]] = lambda: (),
         stocks: Callable[[], tuple[Sequence[Any], float]] = lambda: ((), 20.0),
         league: str = LEAGUE_NFL,
     ) -> None:
@@ -141,6 +143,8 @@ class FootballMode:
         #: The owner's important dates inside their window (#524), nearest first: what the shared
         #: ``dates`` rotation screen shows between games, as hockey's does.
         self._dates = dates
+        #: The live tiles (#661), arrival order: what the shared ``tiles`` screen shows.
+        self._tiles = tiles
         #: The stock ticker's views and scroll speed (px/s): the ``stocks`` rotation screen.
         self._stocks = stocks
         self._football = football
@@ -967,6 +971,9 @@ class FootballMode:
             elif entry.screen == "dates":
                 if self._dates():
                     slots.append((entry.screen, entry.seconds))
+            elif entry.screen == "tiles":
+                if self._tiles():
+                    slots.append((entry.screen, entry.seconds))
             elif entry.screen == "stocks":
                 if self._stocks()[0]:
                     slots.append((entry.screen, entry.seconds))
@@ -1042,6 +1049,10 @@ class FootballMode:
                     scroll_px=stocks_scroll_px(shown, offset, speed, STOCKS_PANEL_WIDTH),
                     scrolling=stocks_is_moving(shown, offset, STOCKS_PANEL_WIDTH),
                 )
+        if kind == "tiles":
+            live = list(self._tiles())
+            if live:
+                return Scene("tiles", tile_views=(pick_tile(live, self._slot_fraction, 1.0),))
         if kind == "dates":
             views = list(self._dates())
             if views:

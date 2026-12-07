@@ -106,6 +106,10 @@ mmdebstrap:
     # Same story as python3-smbus above -- harmless with no button wired up,
     # and Button.open() degrades to None if the pin can't be claimed.
     - python3-gpiozero
+    # For the MQTT bridge (#656, epic #654): mqtt_bridge.py imports paho lazily and the board
+    # runs without it, but an updater can't install apt packages (#284), so a board flashed
+    # before this needs a reflash to get MQTT.
+    - python3-paho-mqtt
     # For scoreboard-grow-rootfs: partition inspection (parted) and
     # filesystem growth (resize2fs). util-linux (findmnt, lsblk) is
     # essential and always present, but sfdisk is NOT -- confirmed live on
