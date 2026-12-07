@@ -197,3 +197,11 @@ def test_a_junk_command_is_ignored(day):
     app._mqtt_command("fire", "ON")
     app._drain_alerts()
     assert not app._horn_muted()
+
+
+def test_no_entity_carries_the_removed_object_id_key():
+    from scoreboard import ha_discovery as h
+
+    dev = h.Device(device_id="scoreboard", base="scoreboard", prefix="homeassistant", sw_version="x")
+    for _topic, payload in h.discovery_messages(dev):
+        assert "object_id" not in payload
