@@ -1306,7 +1306,7 @@ restarts only when the connection's own settings changed.
 `docs/home-assistant.md` is the owner-facing how-to (broker, `[mqtt]`, topics, the alert fields, profiles,
 the button rule, troubleshooting); `docs/home-assistant/bambu_print_alerts.yaml` is the blueprint. **There is
 no Bambu code on the board**: the blueprint maps ha-bambulab's print status (`finish` / `failed` / `pause`,
-inputs because they are the integration's words, unverified against a printer, #663) to the `success` /
+inputs because they are the integration's words; confirmed against an A1 mini's Print status options, 2026-12-06) to the `success` /
 `error` / `warning` profiles and publishes to `alert/set`. When the topic contract or the alert fields
 change, change that page in the same PR. A direct in-process Bambu source is #664.
 

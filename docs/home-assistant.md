@@ -174,8 +174,15 @@ the print's name is the text. To change the look or the sound, edit the profile 
 the blueprint.
 
 The state names the blueprint compares against (`finish`, `failed`, `pause`) are inputs, because they
-come from the integration, not from this repo. They have not been checked against a real printer yet
-(#663); if your printer reports other words, change the three inputs.
+come from the integration, not from this repo. They match the **Print status** sensor's options on a real
+A1 mini (checked 2026-12-06): `idle`, `init`, `slicing`, `prepare`, `running`, `pause`, `finish`,
+`failed`, `offline`, `unknown`. If your printer reports other words, change the three inputs.
+
+A print starting is `prepare` (or `slicing`/`init`) to `running`, and a resume is `pause` to `running`.
+The blueprint does not alert on those; an automation of your own can publish an `info` alert for them.
+Leave `offline` and `unknown` out of its `from` list, so the printer reconnecting mid-print is not
+announced as a new print. The topic is the board's base topic exactly as its MQTT status shows it (it
+is `scoreboard` when the Topic base field says so, else `scoreboard/<hostname>`).
 
 The same shape works for anything else: copy the blueprint, change the trigger, and publish to the same
 topic with a different profile (a washing machine to `laundry`, a doorbell to `doorbell`).
@@ -186,6 +193,10 @@ topic with a different profile (a washing machine to `laundry`, a doorbell to `d
 - **`disconnected from ... since ...`**: the broker is unreachable or refused the login; the board
   retries by itself (1-60 s backoff) and carries on as normal meanwhile. The journal has the reason:
   `journalctl -u scoreboard | grep MQTT`.
+- **Home Assistant never shows the device**: listen to `#` in HA's MQTT page and read the topic of a
+  `.../config` message. It must start with `homeassistant/` (the **Discovery prefix** field); a stray
+  `:8123` or a trailing slash there publishes the config where HA does not look. Also use the broker's IP
+  address, not `homeassistant.local`, if the board cannot resolve mDNS names (`getent hosts <name>`).
 - **Nothing happens when you publish**: watch `scoreboard/<hostname>/alert/error` (HA: MQTT
   integration > Configure > Listen to a topic) for the reason, and check the topic spelling.
 - **Alerts show but are silent**: the profile's `sound` is `none`, `[audio]` is off, or the USB audio
