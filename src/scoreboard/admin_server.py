@@ -1469,6 +1469,11 @@ def _play_named_horn(settings: Settings, team: object) -> tuple[bool, str]:
     horn.apply_volume()
     if team == "ding":
         found, played = horn.ding_path(), horn.play_ding(force=True)
+    elif isinstance(team, str) and team.startswith(ALERT_STEM_PREFIX):
+        # An alert profile's sound, played the way the board plays it (``play_alert``: the
+        # upload, else the ding), so the preview is what an alert will sound like.
+        sound = team[len(ALERT_STEM_PREFIX) :]
+        found, played = horn.alert_path(sound), horn.play_alert(sound)
     elif team == "default":
         found, played = horn.path_for(), horn.play()
     else:

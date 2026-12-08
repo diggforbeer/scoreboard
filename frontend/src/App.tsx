@@ -3907,6 +3907,9 @@ function App() {
             .map((t) => t.slice('alert_'.length))}
           soundMessage={alertSoundMessage}
           onUploadSound={uploadAlertSound}
+          onPreviewSound={(sound) => playHorn(sound === 'ding' ? 'ding' : `alert_${sound}`)}
+          previewBusy={hornActionBusy}
+          previewMessage={hornActionMessage}
           onSendTest={sendAlertTest}
           testMessage={alertTestMessage}
         />
