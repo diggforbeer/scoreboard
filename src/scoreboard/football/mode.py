@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..delay import DelayQueue
 from ..important_dates import pick as pick_date
+from ..priority import START_GRACE
 from ..stocks import is_moving as stocks_is_moving
 from ..stocks import scroll_px as stocks_scroll_px
 from ..tiles import pick as pick_tile
@@ -481,7 +482,9 @@ class FootballMode:
         """A game about to start: polled as fast as a live one so the kickoff is not missed."""
         if not game.is_pregame or game.start_utc is None:
             return False
-        return timedelta(0) <= game.start_utc - self._utc_now() <= KICKOFF_WINDOW
+        # Past the listed kickoff too: the feed stays pregame for minutes, and the slow poll would
+        # notice the game going live late.
+        return -START_GRACE <= game.start_utc - self._utc_now() <= KICKOFF_WINDOW
 
     # -- the feed worker's plays (its thread) --------------------------------------
 
@@ -943,7 +946,10 @@ class FootballMode:
         if not game.is_pregame or game.start_utc is None:
             return False
         until = game.start_utc - self._utc_now()
-        return timedelta(0) <= until <= timedelta(minutes=cfg.countdown_minutes)
+        # ESPN keeps a game "pregame" for minutes after the listed kickoff (the coin toss and the
+        # kick come later), so the countdown holds at 0:00:00 for START_GRACE instead of the board
+        # dropping to the idle rotation until the game flips live (seen on SNF, 2026-12-06).
+        return -START_GRACE <= until <= timedelta(minutes=cfg.countdown_minutes)
 
     def _entries(self) -> Sequence[Any]:
         """The idle rotation's rows for football: the settings view's (the app puts football's
