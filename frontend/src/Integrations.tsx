@@ -118,6 +118,8 @@ function stripForSave(profile: AlertProfile): AlertProfile {
   return rest as AlertProfile
 }
 
+type HornMsg = { team: string; text: string; ok: boolean } | null
+
 export function IntegrationsTab({
   mqtt,
   mqttSection,
@@ -130,6 +132,9 @@ export function IntegrationsTab({
   uploadedSounds,
   soundMessage,
   onUploadSound,
+  onPreviewSound,
+  previewBusy,
+  previewMessage,
   onSendTest,
   testMessage,
 }: {
@@ -145,6 +150,10 @@ export function IntegrationsTab({
   uploadedSounds: string[]
   soundMessage: { text: string; ok: boolean } | null
   onUploadSound: (slug: string, file: File) => void
+  /** Play a profile's sound on the board (`ding` or an uploaded slug). */
+  onPreviewSound: (sound: string) => void
+  previewBusy: string | null
+  previewMessage: HornMsg
   onSendTest: (fields: { profile: string; title: string; text: string }) => void
   testMessage: { text: string; ok: boolean } | null
 }) {
@@ -164,6 +173,9 @@ export function IntegrationsTab({
           uploadedSounds={uploadedSounds}
           soundMessage={soundMessage}
           onUploadSound={onUploadSound}
+          onPreviewSound={onPreviewSound}
+          previewBusy={previewBusy}
+          previewMessage={previewMessage}
           onSendTest={onSendTest}
           testMessage={testMessage}
         />
@@ -349,6 +361,11 @@ function MqttCard({
   )
 }
 
+/** The sound slot a profile's sound plays from (matches the Audio tab's keys). */
+function soundKey(sound: string): string {
+  return sound === 'ding' ? 'ding' : `alert_${sound}`
+}
+
 function AlertsCard({
   value,
   section,
@@ -356,6 +373,9 @@ function AlertsCard({
   uploadedSounds,
   soundMessage,
   onUploadSound,
+  onPreviewSound,
+  previewBusy,
+  previewMessage,
   onSendTest,
   testMessage,
 }: {
@@ -365,6 +385,9 @@ function AlertsCard({
   uploadedSounds: string[]
   soundMessage: { text: string; ok: boolean } | null
   onUploadSound: (slug: string, file: File) => void
+  onPreviewSound: (sound: string) => void
+  previewBusy: string | null
+  previewMessage: HornMsg
   onSendTest: (fields: { profile: string; title: string; text: string }) => void
   testMessage: { text: string; ok: boolean } | null
 }) {
@@ -504,6 +527,26 @@ function AlertsCard({
                       ),
                     )}
                   </select>
+                  {p.sound !== 'none' && (
+                    <div className="mt-1">
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary btn-sm"
+                        id={`alerts-preview-${p.name}`}
+                        disabled={previewBusy === soundKey(p.sound)}
+                        onClick={() => onPreviewSound(p.sound)}
+                      >
+                        Preview sound
+                      </button>
+                      {previewMessage?.team === soundKey(p.sound) && (
+                        <span
+                          className={`small ms-2 ${previewMessage.ok ? 'text-success' : 'text-danger'}`}
+                        >
+                          {previewMessage.text}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="col-12 col-md-3">
                   <div className="form-check">

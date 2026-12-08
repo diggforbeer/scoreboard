@@ -2310,6 +2310,30 @@ def test_play_horn_ding_plays_even_with_the_setting_off(
     assert len(calls) == 1 and calls[0][-1].endswith("_ding.wav")
 
 
+def test_play_horn_previews_an_alert_profiles_uploaded_sound(
+    app_dir, config_path, tmp_path, monkeypatch
+):
+    horn_dir = tmp_path / "horns"
+    horn_dir.mkdir()
+    (horn_dir / "_ding.wav").write_bytes(b"fake wav")
+    (horn_dir / "alert_success.wav").write_bytes(b"fake wav")
+    config_path.write_text(f'[audio]\nenabled = true\nhorn_dir = "{horn_dir}"\n')
+    calls = []
+    monkeypatch.setattr(
+        admin_server.GoalHornPlayer, "_popen", staticmethod(lambda cmd: calls.append(cmd))
+    )
+    monkeypatch.setattr(admin_server.GoalHornPlayer, "_amixer", staticmethod(lambda cmd: True))
+
+    async def scenario(client):
+        await _skip_initial(client)
+        await client.send(json.dumps({"type": "play_horn", "team": "alert_success"}))
+        return json.loads(await client.recv())
+
+    reply = asyncio.run(_serve_and_run(scenario))
+    assert reply["played"] is True
+    assert len(calls) == 1 and calls[0][-1].endswith("alert_success.wav")
+
+
 @pytest.mark.parametrize("status", ["match", "differs", "unknown"])
 def test_update_payload_exposes_the_image_comparison(state_file, status):
     differs = status == "differs"
