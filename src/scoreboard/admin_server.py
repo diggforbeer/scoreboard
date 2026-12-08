@@ -280,8 +280,8 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
+from . import alert_icon_store, college_picker, updater
 from . import alerts as alerts_mod
-from . import college_picker, updater
 from . import events as events_mod
 from . import stocks as stocks_mod
 from .audio import (
@@ -724,6 +724,7 @@ def _integrations_payload(settings: Settings) -> dict[str, object]:
         "available": {
             "events": list(events_mod.EVENTS),
             "icons": list(alerts_mod.ICONS),
+            "custom_icons": {n: list(rows) for n, rows in alert_icon_store.list_icons().items()},
             "seconds": [alerts_mod.SECONDS_MIN, alerts_mod.SECONDS_MAX],
             "profiles_max": alerts_mod.PROFILES_MAX,
             "text_max": alerts_mod.TEXT_MAX,
@@ -1303,6 +1304,30 @@ def _horn_stem(team: object) -> str:
     ):
         return team
     raise ValueError(f"unknown sound {team!r}")
+
+
+def _save_alert_icon(profile: object, data_b64: object) -> tuple[str, ...]:
+    """Turn an uploaded picture into the profile's 9x9 icon and store it. Raises ValueError with
+    a message fit to show. The profile name is validated as a slug, so nothing client-supplied
+    becomes part of a path."""
+    if not alert_icon_store.valid_slug(profile):
+        raise ValueError("profile name must be 1-20 lowercase letters, digits or underscores")
+    if not isinstance(data_b64, str):
+        raise ValueError("missing file data")
+    try:
+        raw = base64.b64decode(data_b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("file data is not valid base64") from None
+    try:
+        rows = alert_icon_store.rows_from_image(raw)
+    except ValueError:
+        raise
+    except Exception:  # a decoder surprise must not kill the socket handler
+        log.exception("alert icon conversion failed")
+        raise ValueError("could not process the image") from None
+    assert isinstance(profile, str)
+    alert_icon_store.save(profile, rows)
+    return rows
 
 
 def _save_horn(team: object, data_b64: object) -> tuple[str, Normalized]:
@@ -2196,6 +2221,22 @@ async def _handle(connection: ServerConnection) -> None:
                         "data": base64.b64encode(raw).decode("ascii"),
                     }
                     await connection.send(json.dumps(reply))
+            elif msg_type in ("upload_alert_icon", "delete_alert_icon"):
+                profile = message.get("profile")
+                try:
+                    if msg_type == "upload_alert_icon":
+                        await asyncio.to_thread(_save_alert_icon, profile, message.get("data"))
+                    elif not alert_icon_store.valid_slug(profile):
+                        raise ValueError("unknown profile")
+                    else:
+                        alert_icon_store.delete(str(profile))
+                except ValueError as exc:
+                    error = {"type": "error", "section": "alert_icon", "message": str(exc)}
+                    await connection.send(json.dumps(error))
+                else:
+                    reply = {"type": "alert_icon_saved", "profile": profile}
+                    await connection.send(json.dumps(reply))
+                    await _send_integrations_config(connection)
             elif msg_type == "integrations_status":
                 await connection.send(
                     json.dumps({"type": "integrations_status", "data": _integrations_live()})
