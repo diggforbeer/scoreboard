@@ -107,7 +107,6 @@ def discovery_messages(device: Device) -> list[tuple[str, str]]:
                     {
                         "state_topic": f"{base}/event/{name}",
                         "event_types": [name],
-                        "value_template": '{"event_type": "' + name + '"}',
                         "icon": "mdi:hockey-puck",
                     },
                 ),

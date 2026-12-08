@@ -53,7 +53,8 @@ def test_event_entities_read_the_event_topics_and_declare_their_type():
     goal = msgs["homeassistant/event/scoreboard_scoreboard_ab12/goal/config"]
     assert goal["state_topic"] == "scoreboard/scoreboard-ab12/event/goal"
     assert goal["event_types"] == ["goal"]
-    assert json.loads(goal["value_template"]) == {"event_type": "goal"}
+    # No template: the payload carries event_type, so HA keeps team, score and lead as attributes.
+    assert "value_template" not in goal
 
 
 def test_the_switch_and_button_command_topics_are_ones_the_board_listens_to():

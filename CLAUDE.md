@@ -1351,7 +1351,7 @@ against a real broker (#663).
 ## Home Assistant discovery and state (#659, epic #654)
 
 `ha_discovery.py` is pure: `discovery_messages(Device)` builds the retained config for **one HA device per board**
-(an `event` entity per catalogue event reading `event/<name>`, sensors `scene` / `brightness` / `lead_game` /
+(an `event` entity per catalogue event reading `event/<name>` (the payload itself carries `event_type`, so the config has no `value_template`: a fixed one made HA drop every other key, and `lead`/`team`/`score` never reached the entity's attributes), sensors `scene` / `brightness` / `lead_game` /
 `alert`, binary sensor `night_mode`, a `mute` switch, a `dismiss_alert` button) and names the state topics.
 `[mqtt] discovery` (default on) and `discovery_prefix` (default `homeassistant`; empty = none) control it.
 

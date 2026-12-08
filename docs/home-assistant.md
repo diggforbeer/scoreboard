@@ -58,7 +58,7 @@ under Settings > Devices as **Scoreboard `<hostname>`** with:
 
 - **Event entities** for each event the board sends (goal, opponent goal, touchdown, field goal, penalty,
   game start, intermission, final, streak, champion, alert shown, alert dismissed). Automations trigger on
-  them; the event's attributes carry `team`, `lead`, `followed`, `score`, `opponent`... (`lead` is true when it is
+  them; the event's attributes carry (every key of the board's JSON, `event_type` included) `team`, `lead`, `followed`, `score`, `opponent`... (`lead` is true when it is
   your lead team). `[integrations]` can switch events off or send only your lead team's.
 - **Sensors**: `Scene` (what the panel is showing), `Brightness`, `Lead team game` (`none` / `pregame` / `live` /
   `final`, the hockey favourite's game today) and `Alert` (the text showing, else `none`).

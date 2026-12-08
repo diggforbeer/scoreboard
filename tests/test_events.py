@@ -56,6 +56,7 @@ def test_the_payload_has_the_header_drops_nones_and_formats_time_in_utc():
     assert payload == {
         "v": events.PAYLOAD_VERSION,
         "event": "goal",
+        "event_type": "goal",
         "id": "b-1",
         "ts": "2026-12-06T20:00:05Z",
         "team": "NSH",
