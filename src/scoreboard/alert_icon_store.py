@@ -44,9 +44,15 @@ def valid_slug(slug: object) -> bool:
 
 
 def _path(slug: str) -> Path:
+    """The icon file for ``slug``. The name is checked against ``_SLUG`` and the result is also
+    checked to sit inside the icon directory, so no client text can reach another path."""
     if not valid_slug(slug):
         raise ValueError("profile name must be 1-20 lowercase letters, digits or underscores")
-    return icon_directory() / f"{slug}.txt"
+    base = os.path.realpath(icon_directory())
+    full = os.path.realpath(os.path.join(base, f"{slug}.txt"))
+    if not full.startswith(base + os.sep):
+        raise ValueError("invalid profile name")
+    return Path(full)
 
 
 def _parse(text: str) -> tuple[str, ...] | None:
@@ -64,7 +70,10 @@ def load(slug: str) -> tuple[str, ...] | None:
     Re-read only when the file's mtime changes: the renderer asks every frame."""
     if not valid_slug(slug):
         return None
-    path = icon_directory() / f"{slug}.txt"
+    try:
+        path = _path(slug)
+    except ValueError:
+        return None
     try:
         mtime = path.stat().st_mtime
     except OSError:

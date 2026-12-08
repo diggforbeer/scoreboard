@@ -93,6 +93,17 @@ def test_store_round_trip_and_bad_names_never_reach_a_path(icon_dir):
     assert alert_icon_store.load("washer2") is None
 
 
+def test_a_link_out_of_the_icon_directory_is_never_followed(icon_dir, tmp_path):
+    outside = tmp_path / "elsewhere.txt"
+    outside.write_text("keep me\n")
+    icon_dir.mkdir(parents=True, exist_ok=True)
+    (icon_dir / "sneaky.txt").symlink_to(outside)
+    assert alert_icon_store.load("sneaky") is None
+    with pytest.raises(ValueError):
+        alert_icon_store.delete("sneaky")
+    assert outside.read_text() == "keep me\n"
+
+
 def test_a_hand_damaged_file_is_ignored(icon_dir):
     icon_dir.mkdir()
     (icon_dir / "bad.txt").write_text("###\n")
