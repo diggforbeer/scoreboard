@@ -106,6 +106,7 @@ function ageLabel(seconds: number | null): string {
 
 const ROTATION_MAX_ROWS = 20
 // Mirrors admin_server.py's HORN_MAX_BYTES; the server re-checks.
+const ALERT_ICON_MAX_BYTES = 1024 * 1024
 const HORN_MAX_BYTES = 8 * 1024 * 1024
 
 // Abbreviations match display/teams.py's TEAM_COLORS keys exactly -- the
@@ -480,6 +481,7 @@ type ServerMessage =
     }
   | { type: 'integrations_status'; data: IntegrationsLive }
   | { type: 'alert_test_sent' }
+  | { type: 'alert_icon_saved'; profile: string }
   | { type: 'config'; section: 'status'; data: StatusConfig }
   | { type: 'config'; section: 'panel'; data: PanelConfig }
   | { type: 'config'; section: 'night_mode'; data: NightModeConfig }
@@ -1375,6 +1377,8 @@ function App() {
   const [alertTestMessage, setAlertTestMessage] = useState<{ text: string; ok: boolean } | null>(
     null,
   )
+  const [alertIconMessage, setAlertIconMessage] = useState<{ text: string; ok: boolean } | null>(null)
+  const [alertIconSaved, setAlertIconSaved] = useState<{ profile: string; n: number } | null>(null)
   const [alertSoundMessage, setAlertSoundMessage] = useState<{ text: string; ok: boolean } | null>(
     null,
   )
@@ -1627,6 +1631,10 @@ function App() {
               ok: true,
             })
             break
+          case 'alert_icon_saved':
+            setAlertIconMessage({ text: `Saved the icon for ${message.profile}.`, ok: true })
+            setAlertIconSaved((prev) => ({ profile: message.profile, n: (prev?.n ?? 0) + 1 }))
+            break
           case 'horn_list':
             setHornList(message.horns)
             break
@@ -1676,6 +1684,8 @@ function App() {
               setLogError(message.message)
             } else if (message.section === 'live_view') {
               setLiveViewError(message.message)
+            } else if (message.section === 'alert_icon') {
+              setAlertIconMessage({ text: message.message, ok: false })
             } else if (message.section === 'horn_upload' && alertUploadRef.current) {
               alertUploadRef.current = null
               setAlertSoundMessage({ text: message.message, ok: false })
@@ -2085,6 +2095,31 @@ function App() {
       socket.send(JSON.stringify({ type: 'upload_horn', team: `alert_${slug}`, data }))
     }
     reader.readAsDataURL(file)
+  }
+
+  function uploadAlertIcon(slug: string, file: File) {
+    setAlertIconMessage(null)
+    if (file.size > ALERT_ICON_MAX_BYTES) {
+      setAlertIconMessage({ text: 'Image is too large (max 1 MB).', ok: false })
+      return
+    }
+    const socket = socketRef.current
+    if (socket?.readyState !== WebSocket.OPEN) {
+      setAlertIconMessage({ text: NOT_CONNECTED_ERROR, ok: false })
+      return
+    }
+    const reader = new FileReader()
+    reader.onerror = () => setAlertIconMessage({ text: 'Could not read the file.', ok: false })
+    reader.onload = () => {
+      const data = String(reader.result).split(',', 2)[1] ?? ''
+      socket.send(JSON.stringify({ type: 'upload_alert_icon', profile: slug, data }))
+    }
+    reader.readAsDataURL(file)
+  }
+
+  function removeAlertIcon(slug: string) {
+    setAlertIconMessage(null)
+    socketRef.current?.send(JSON.stringify({ type: 'delete_alert_icon', profile: slug }))
   }
 
   function setDemoMode(enabled: boolean) {
@@ -3912,6 +3947,10 @@ function App() {
           previewMessage={hornActionMessage}
           onSendTest={sendAlertTest}
           testMessage={alertTestMessage}
+          onUploadIcon={uploadAlertIcon}
+          onRemoveIcon={removeAlertIcon}
+          iconMessage={alertIconMessage}
+          iconSaved={alertIconSaved}
         />
       )}
 

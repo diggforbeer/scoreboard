@@ -1401,6 +1401,22 @@ answered by re-sending that one message.
 - Tests: `tests/test_admin_integrations.py`; one e2e round trip (`test_integrations_tab_saves_...`). Not verified
   against a real broker (#663).
 
+## Custom alert icons
+
+A profile's `icon` may be `custom` (`alerts.CUSTOM_ICON`): the picture the owner uploaded for that profile
+on the Integrations tab (`upload_alert_icon` / `delete_alert_icon`, answered by `alert_icon_saved` and
+the `integrations` config re-sent, whose `available.custom_icons` carries the stored rows for the
+preview). `alert_icon_store.py` is the whole rule set: `rows_from_image` reduces a picture (Pillow,
+lazy import, 1 MB cap) to the same 9x9 `#`/`.` shape the shipped icons are (alpha if it has any
+transparency, else whatever differs from the corners' background; cropped to the shape, fitted,
+thresholded), and stores it as `<profile>.txt` in `/var/lib/scoreboard/alert-icons`
+(`SCOREBOARD_ALERT_ICON_DIR`; the file name is a validated profile slug). So the board never decodes a
+picture while drawing: `AlertManager.resolve` turns the profile's `custom` into `custom:<profile>` and
+`alert_icons.rows_for` looks it up (mtime-cached), falling back to `info` if the file is gone. A
+**message** can't name `custom` (`parse_message` still checks the fixed `ICONS`). Colour only: the
+profile's colour tints the shape. Tests: `tests/test_alert_icon_store.py`. Not verified on hardware
+(#4): how an arbitrary photo-derived 9x9 reads on a real P2.5 panel.
+
 ## Important dates (#524)
 
 `[[dates]]` (up to `DATES_MAX` = 10) is the owner's list of birthdays, anniversaries and other days;

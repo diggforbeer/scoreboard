@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { TYPING_DELAY_MS } from './autosave'
 
@@ -69,6 +69,8 @@ export interface IntegrationsLive {
 export interface IntegrationsAvailable {
   events: string[]
   icons: string[]
+  /** Uploaded icons by profile name: nine rows of `#` (lit) and `.` (dark). */
+  custom_icons: Record<string, string[]>
   seconds: [number, number]
   profiles_max: number
   text_max: number
@@ -78,6 +80,7 @@ export interface IntegrationsAvailable {
 export const NO_INTEGRATIONS: IntegrationsAvailable = {
   events: [],
   icons: ['info'],
+  custom_icons: {},
   seconds: [2, 15],
   profiles_max: 16,
   text_max: 22,
@@ -137,6 +140,10 @@ export function IntegrationsTab({
   previewMessage,
   onSendTest,
   testMessage,
+  onUploadIcon,
+  onRemoveIcon,
+  iconMessage,
+  iconSaved,
 }: {
   mqtt: MqttConfig | null
   mqttSection: Section<MqttConfig>
@@ -156,6 +163,11 @@ export function IntegrationsTab({
   previewMessage: HornMsg
   onSendTest: (fields: { profile: string; title: string; text: string }) => void
   testMessage: { text: string; ok: boolean } | null
+  onUploadIcon: (slug: string, file: File) => void
+  onRemoveIcon: (slug: string) => void
+  iconMessage: { text: string; ok: boolean } | null
+  /** Bumps each time the board stored an uploaded icon, naming its profile. */
+  iconSaved: { profile: string; n: number } | null
 }) {
   return (
     <>
@@ -178,6 +190,10 @@ export function IntegrationsTab({
           previewMessage={previewMessage}
           onSendTest={onSendTest}
           testMessage={testMessage}
+          onUploadIcon={onUploadIcon}
+          onRemoveIcon={onRemoveIcon}
+          iconMessage={iconMessage}
+          iconSaved={iconSaved}
         />
       ) : null}
       {events ? (
@@ -366,6 +382,34 @@ function soundKey(sound: string): string {
   return sound === 'ding' ? 'ding' : `alert_${sound}`
 }
 
+/** The uploaded icon as the board will draw it: a 9x9 grid of lit and dark pixels. */
+function IconPreview({ rows, color, name }: { rows?: string[]; color: string; name: string }) {
+  if (!rows) return null
+  return (
+    <div
+      id={`alerts-icon-preview-${name}`}
+      role="img"
+      aria-label={`Uploaded icon for ${name}`}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(9, 7px)',
+        gap: 1,
+        background: '#000',
+        padding: 3,
+      }}
+    >
+      {rows.flatMap((row, y) =>
+        [...row].map((ch, x) => (
+          <span
+            key={`${y}-${x}`}
+            style={{ width: 7, height: 7, background: ch === '#' ? color : '#1a1a1a' }}
+          />
+        )),
+      )}
+    </div>
+  )
+}
+
 function AlertsCard({
   value,
   section,
@@ -378,6 +422,10 @@ function AlertsCard({
   previewMessage,
   onSendTest,
   testMessage,
+  onUploadIcon,
+  onRemoveIcon,
+  iconMessage,
+  iconSaved,
 }: {
   value: AlertsConfig
   section: Section<AlertsConfig>
@@ -390,6 +438,10 @@ function AlertsCard({
   previewMessage: HornMsg
   onSendTest: (fields: { profile: string; title: string; text: string }) => void
   testMessage: { text: string; ok: boolean } | null
+  onUploadIcon: (slug: string, file: File) => void
+  onRemoveIcon: (slug: string) => void
+  iconMessage: { text: string; ok: boolean } | null
+  iconSaved: { profile: string; n: number } | null
 }) {
   const [low, high] = available.seconds
   const [testProfile, setTestProfile] = useState('default')
@@ -404,6 +456,17 @@ function AlertsCard({
     section.edit({ ...value, profiles: profiles.map(stripForSave) }, delayMs, field, invalid)
   const change = (i: number, patch: Partial<AlertProfile>, delayMs = 0, field?: string, invalid?: boolean) =>
     save(rows.map((row, j) => (j === i ? { ...row, ...patch } : row)), delayMs, field, invalid)
+  // A freshly uploaded icon is selected for its profile (the page can't know the file is stored
+  // until the board says so); later renders of the same upload are ignored.
+  const seenIcon = useRef(iconSaved?.n ?? 0)
+  useEffect(() => {
+    if (!iconSaved || iconSaved.n === seenIcon.current) return
+    seenIcon.current = iconSaved.n
+    const i = rows.findIndex((r) => r.name === iconSaved.profile)
+    if (i >= 0 && rows[i].icon !== 'custom') change(i, { icon: 'custom' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [iconSaved])
+
   // Removing a row you wrote restores the shipped profile of that name, if there is one.
   const remove = (i: number) => {
     section.clearInvalid()
@@ -473,6 +536,9 @@ function AlertsCard({
                     {available.icons.map((icon) => (
                       <option key={icon} value={icon}>{icon}</option>
                     ))}
+                    {(available.custom_icons[p.name] || p.icon === 'custom') && (
+                      <option value="custom">custom (uploaded)</option>
+                    )}
                   </select>
                 </div>
                 <div className="col-6 col-md-2">
@@ -563,6 +629,39 @@ function AlertsCard({
                   </div>
                 </div>
               </div>
+              <div className="mt-2 d-flex align-items-end gap-3 flex-wrap">
+                <IconPreview rows={available.custom_icons[p.name]} color={p.color} name={p.name} />
+                <div className="flex-grow-1">
+                  <label className="form-label small mb-1" htmlFor={`alerts-icon-upload-${p.name}`}>
+                    Upload an icon for {p.name} (PNG, JPEG, GIF or WebP)
+                  </label>
+                  <input
+                    className="form-control form-control-sm"
+                    id={`alerts-icon-upload-${p.name}`}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) onUploadIcon(p.name, file)
+                      e.target.value = ''
+                    }}
+                  />
+                  <div className="form-text">
+                    Shrunk to a 9x9 one-colour shape in the profile's colour: a picture with a
+                    transparent background works best, or a dark shape on a plain one.
+                  </div>
+                </div>
+                {available.custom_icons[p.name] && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary"
+                    id={`alerts-icon-remove-${p.name}`}
+                    onClick={() => onRemoveIcon(p.name)}
+                  >
+                    Remove icon
+                  </button>
+                )}
+              </div>
               <div className="mt-2">
                 <label className="form-label small mb-1" htmlFor={`alerts-upload-${p.name}`}>
                   Upload a sound for {p.name} (WAV or MP3)
@@ -582,6 +681,11 @@ function AlertsCard({
             </li>
           ))}
         </ul>
+        {iconMessage && (
+          <p className={`small ${iconMessage.ok ? 'text-success' : 'text-danger'}`} id="alerts-icon-message">
+            {iconMessage.text}
+          </p>
+        )}
         {soundMessage && (
           <p className={`small ${soundMessage.ok ? 'text-success' : 'text-danger'}`} id="alerts-sound-message">
             {soundMessage.text}

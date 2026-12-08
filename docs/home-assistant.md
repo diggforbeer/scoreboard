@@ -134,6 +134,13 @@ sound = "laundry"      # none, ding, or a name whose upload is alert_laundry on 
 night_mode = false     # true = may show during the night-mode window
 ```
 
+`icon = "custom"` uses a picture you upload for that profile: on the Integrations tab, each profile
+has an "Upload an icon" box (PNG, JPEG, GIF or WebP, up to 1 MB). The board shrinks it to a 9x9
+one-colour shape drawn in the profile's colour, as the shipped icons are, and shows a preview of
+exactly that. A transparent background works best; an opaque picture keeps whatever differs from
+its plain background. It is kept in `/var/lib/scoreboard/alert-icons/<profile>.txt`, so it survives
+updates. A message can't ask for `custom`; only a profile has it.
+
 A sound with no upload plays the shipped ding; `none` is silent. Alert sounds are **not** silenced by
 the goal-horn mute button. While an alert is showing, a **short press of the button dismisses it and
 its sound, once**, without starting the horn mute; with nothing showing, a short press mutes the horn

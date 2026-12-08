@@ -27,6 +27,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import alert_icon_store
+
 log = logging.getLogger(__name__)
 
 RGB = tuple[int, int, int]
@@ -44,6 +46,10 @@ ICONS = (
     "heart",
     "star",
 )
+
+#: A profile's icon may also be ``custom``: the picture uploaded for that profile
+#: (``alert_icon_store``). Only a profile has it; a message can't ask for one.
+CUSTOM_ICON = "custom"
 
 #: Characters the panel's fonts draw well: letters, digits, space and a little punctuation.
 TEXT_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,'!&-?:%/#+")
@@ -176,8 +182,8 @@ def profile_from_mapping(row: Mapping[str, Any]) -> AlertProfile:
     if not PROFILE_RE.match(name):
         raise AlertError("name must be 1-20 lowercase letters, digits or underscores")
     icon = str(row.get("icon", "info")).strip().lower()
-    if icon not in ICONS:
-        raise AlertError(f"icon must be one of {', '.join(ICONS)}")
+    if icon not in ICONS and icon != CUSTOM_ICON:
+        raise AlertError(f"icon must be one of {', '.join((*ICONS, CUSTOM_ICON))}")
     color = parse_color(row["color"]) if "color" in row else AlertProfile(name).color
     seconds = (
         _clamp(_number(row["seconds"], "seconds"), SECONDS_MIN, SECONDS_MAX)
@@ -374,6 +380,13 @@ class AlertManager:
     #: Alerts dropped unseen (expired, night mode, queue overflow), for the status card.
     dropped: int = 0
 
+    @staticmethod
+    def _icon_of(profile: AlertProfile) -> str:
+        """A custom icon is looked up by the profile's name when it is drawn."""
+        if profile.icon == CUSTOM_ICON:
+            return f"{alert_icon_store.PREFIX}{profile.name}"
+        return profile.icon
+
     def resolve(self, message: AlertMessage) -> Alert:
         """``message`` against its profile (unknown: ``default``, logged) and the clock."""
         profile = self.profiles.get(message.profile)
@@ -386,7 +399,7 @@ class AlertManager:
             uid=uid,
             id=message.id,
             profile=profile.name,
-            icon=message.icon or profile.icon,
+            icon=message.icon or self._icon_of(profile),
             color=message.color or profile.color,
             title=message.title,
             text=message.text,
