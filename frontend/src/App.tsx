@@ -107,7 +107,7 @@ function ageLabel(seconds: number | null): string {
 const ROTATION_MAX_ROWS = 20
 // Mirrors admin_server.py's HORN_MAX_BYTES; the server re-checks.
 const ALERT_ICON_MAX_BYTES = 1024 * 1024
-const HORN_MAX_BYTES = 8 * 1024 * 1024
+const HORN_MAX_BYTES = 16 * 1024 * 1024
 
 // Abbreviations match display/teams.py's TEAM_COLORS keys exactly -- the
 // only place this project otherwise enumerates every team. Full names are
@@ -3734,7 +3734,7 @@ function App() {
         <div className="card-body">
           <h2 className="card-title h5">Sounds</h2>
           <p className="text-body-secondary small">
-            Upload a WAV or MP3 (up to 30 seconds, max 8 MB) to replace a shipped sound. The
+            Upload a WAV or MP3 (up to 60 seconds, max 16 MB) to replace a shipped sound. The
             primary sounds play for your top team of each sport, whoever it is, so changing your
             favourite needs no new upload. The secondary sound plays when any other team you
             follow scores, or the other team scores against your top team.
