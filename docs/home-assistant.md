@@ -202,5 +202,4 @@ topic with a different profile (a washing machine to `laundry`, a doorbell to `d
 - **Alerts show but are silent**: the profile's `sound` is `none`, `[audio]` is off, or the USB audio
   device isn't set; Audio tab > Test sound.
 
-Verified on a real broker, a real Home Assistant (events out, alerts in) and a real Bambu printer. Still open in #663:
-tiles, the slide animation's cost at 20fps on a Pi 4, USB audio `stop()`, and retained-state/LWT behaviour across a broker restart.
+Verified on a real board with a real broker, Home Assistant and Bambu printer.

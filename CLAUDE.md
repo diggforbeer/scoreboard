@@ -1274,7 +1274,7 @@ Wi-Fi screens): a waiting alert waits, its ttl running; one already showing just
 - A blank board (night mode at `dim_brightness = 0`) drops non-opt-in alerts instead of holding them to
   pop in stale at dawn. Demo steps carry `DemoStep.alert = (profile, title, text)`; `screens.md` has the
   section, images are `docs/screens/alert_*.png`.
-- Not verified on hardware (#4, #663): the slide's cost at 20fps on a Pi 4.
+- Verified on a real board (2026-12, #663 closed).
 
 ## MQTT bridge (#656, epic #654)
 
@@ -1373,7 +1373,7 @@ default 120). The paho thread only validates and stores (own rate limit `TILE_RA
 reads `app.tiles.views()`. It shows only on the opt-in `tiles` rotation screen (`SHARED_SCREENS`, either
 sport's turn; football's idle screens are 128px only), the slot shared evenly between live tiles and skipped
 with none: `Renderer.draw_tile`, demo steps `tiles_progress` / `tiles_value`. Not an overlay and no sound.
-Not yet checked on a real broker or HA (#663), unlike alerts and events.
+Checked on a real board with HA (2026-12).
 
 ## Integrations tab (#660, epic #654)
 
