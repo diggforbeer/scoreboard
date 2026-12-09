@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_7812c8feabf66f51_geometry_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 02:05 +0000
+            created at 2026-12-09 02:16 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -143,8 +143,8 @@
     <p class="run"><span class="n"><a id="t61" href="#t61">61</a></span><span class="t">    <span class="nam">scope</span><span class="op">:</span> <span class="nam">Scope</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t62" href="#t62">62</a></span><span class="t">    <span class="com">#: Only the favourite&#x27;s touchdown and made field goal carry a sound (to start).</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t63" href="#t63">63</a></span><span class="t">    <span class="nam">sound</span><span class="op">:</span> <span class="nam">bool</span> <span class="op">=</span> <span class="key">False</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t64" href="#t64">64</a></span><span class="t">    <span class="com">#: The secondary sound (#612): ``ding`` when a followed team scores, ``opponent`` when the</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t65" href="#t65">65</a></span><span class="t">    <span class="com">#: lead team&#x27;s opponent does (both play the one secondary sound). Empty for everything else.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t64" href="#t64">64</a></span><span class="t">    <span class="com">#: The non-primary sound (#612): ``ding`` when a followed team scores, ``opponent`` when the</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t65" href="#t65">65</a></span><span class="t">    <span class="com">#: lead team&#x27;s opponent does (the wah wah). Empty for everything else.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t66" href="#t66">66</a></span><span class="t">    <span class="nam">cue</span><span class="op">:</span> <span class="nam">str</span> <span class="op">=</span> <span class="str">&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t67" href="#t67">67</a></span><span class="t">    <span class="com">#: The score after the play.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t68" href="#t68">68</a></span><span class="t">    <span class="nam">away_score</span><span class="op">:</span> <span class="nam">int</span> <span class="op">=</span> <span class="num">0</span>&nbsp;</span><span class="r"></span></p>
@@ -353,11 +353,11 @@
     <p class="run"><span class="n"><a id="t271" href="#t271">271</a></span><span class="t">        <span class="key">return</span> <span class="nam">GenericScore</span><span class="op">(</span><span class="op">**</span><span class="nam">common</span><span class="op">,</span> <span class="nam">scope</span><span class="op">=</span><span class="nam">scope</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t272" href="#t272">272</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t273" href="#t273">273</a></span><span class="t">    <span class="key">def</span> <span class="nam">_cue</span><span class="op">(</span><span class="nam">self</span><span class="op">,</span> <span class="nam">team</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">game</span><span class="op">:</span> <span class="nam">FbGame</span><span class="op">,</span> <span class="nam">cfg</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">str</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t274" href="#t274">274</a></span><span class="t">        <span class="str">&quot;&quot;&quot;The secondary-sound cue of a touchdown or made field goal by ``team`` (#612).</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t274" href="#t274">274</a></span><span class="t">        <span class="str">&quot;&quot;&quot;The ding / wah-wah cue of a touchdown or made field goal by ``team`` (#612).</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t275" href="#t275">275</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t276" href="#t276">276</a></span><span class="t"><span class="str">        The lead team&#x27;s own score has the primary slot, not a cue. Anyone else in the lead</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t277" href="#t277">277</a></span><span class="t"><span class="str">        team&#x27;s game is its opponent (a followed team scoring on it is one too, as in hockey);</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t278" href="#t278">278</a></span><span class="t"><span class="str">        a followed team elsewhere is a ``ding``. Both play the one secondary sound.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t278" href="#t278">278</a></span><span class="t"><span class="str">        a followed team elsewhere is a ``ding``; the opponent plays the wah wah.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t279" href="#t279">279</a></span><span class="t"><span class="str">        &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t280" href="#t280">280</a></span><span class="t">        <span class="nam">horn</span> <span class="op">=</span> <span class="nam">getattr</span><span class="op">(</span><span class="nam">cfg</span><span class="op">,</span> <span class="str">&quot;horn_team&quot;</span><span class="op">,</span> <span class="key">None</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t281" href="#t281">281</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">horn</span> <span class="key">or</span> <span class="nam">team</span> <span class="op">==</span> <span class="nam">horn</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -525,7 +525,7 @@
             <a class="nav" href="z_7812c8feabf66f51_geometry_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 02:05 +0000
+            created at 2026-12-09 02:16 +0000
         </p>
     </div>
 </footer>
