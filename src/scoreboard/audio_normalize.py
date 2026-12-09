@@ -42,12 +42,12 @@ PEAK_CEILING_DBFS = -1.0
 #: amplify noise, so it is stored as it is.
 SILENCE_RMS_DBFS = -60.0
 #: Longer clips are rejected, not trimmed: cutting a horn mid-sound is worse
-#: than asking for a shorter file. The default horn is 2.2s; 30s leaves room for a full
-#: team goal song, hockey or football.
-MAX_SECONDS = 30.0
-#: ``mpg123 -n``: decode at most this many frames (>= 36s of any MP3), so an
-#: upload can't balloon into a huge temp file before the length check.
-MP3_MAX_FRAMES = 1500
+#: than asking for a shorter file. The default horn is 2.2s; a full minute leaves room for a
+#: whole team goal song, hockey or football.
+MAX_SECONDS = 60.0
+#: ``mpg123 -n``: decode at most this many frames (>= 72s of any MP3: a frame is at most
+#: 24 ms), so an upload can't balloon into a huge temp file before the length check.
+MP3_MAX_FRAMES = 3000
 MP3_DECODE_TIMEOUT = 30
 FFMPEG_TIMEOUT = 30
 
