@@ -157,6 +157,7 @@ def test_sends_the_current_audio_config_on_connect(app_dir, config_path):
             "horn_dir": "",
             "volume": 100,
             "ding": True,
+            "wah_wah": True,
         },
     }
 
@@ -179,6 +180,7 @@ def test_save_writes_the_file_and_confirms_with_fresh_config(app_dir, config_pat
                         "horn_dir": "",
                         "volume": 75,
                         "ding": False,
+                        "wah_wah": False,
                     },
                 }
             )
@@ -196,6 +198,7 @@ def test_save_writes_the_file_and_confirms_with_fresh_config(app_dir, config_pat
             "horn_dir": "",
             "volume": 75,
             "ding": False,
+            "wah_wah": False,
         },
     }
     assert 'device = "hw:1,0"' in config_path.read_text()
@@ -1379,6 +1382,7 @@ def test_upload_horn_stores_each_slots_file(app_dir, config_path, upload_dir):
         "cfb_td": "_college_td.wav",
         "cfb_fg": "_college_fg.wav",
         "ding": "_ding.wav",
+        "wah_wah": "_wah_wah.wav",
     }
     for slot, name in names.items():
         reply = _upload(slot, _wav_b64())
@@ -1406,7 +1410,7 @@ def test_upload_horn_ding_overrides_the_shipped_sound_and_is_listed(
     assert GoalHornPlayer.default().path_for() != upload_dir / "_ding.wav"
 
 
-@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah", "fb_td:BUF", None, 5])
+@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah2", "fb_td:BUF", None, 5])
 def test_upload_horn_rejects_unknown_team(app_dir, config_path, upload_dir, team):
     reply = _upload(team, _wav_b64())
     assert reply["type"] == "error" and reply["section"] == "horn_upload"
@@ -1892,7 +1896,7 @@ def test_play_horn_reports_launch_failure_distinct_from_disabled_and_missing(
     assert "disabled" not in message["reason"] and "No sound file" not in message["reason"]
 
 
-@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah", "fb_td:BUF", None, 5])
+@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah2", "fb_td:BUF", None, 5])
 def test_play_horn_rejects_unknown_team(app_dir, config_path, team):
     async def scenario(client):
         await _skip_initial(client)
@@ -1963,7 +1967,7 @@ def test_delete_horn_reverts_playback_to_the_shipped_default(app_dir, config_pat
     assert GoalHornPlayer.default().path_for() != upload_dir / "_default.wav"
 
 
-@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah", "fb_td:BUF", None, 5])
+@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah2", "fb_td:BUF", None, 5])
 def test_delete_horn_rejects_unknown_team(app_dir, config_path, upload_dir, team):
     async def scenario(client):
         await _skip_initial(client)
@@ -1980,6 +1984,7 @@ def test_delete_horn_rejects_unknown_team(app_dir, config_path, upload_dir, team
     [
         ("default", _wav_b64(), "hockey-horn.wav"),
         ("ding", _wav_b64(), "secondary-sound.wav"),
+        ("wah_wah", _wav_b64(), "opponent-scores-sound.wav"),
         ("fb_fg", _wav_b64(), "football-field-goal.wav"),
         ("cfb_td", _wav_b64(), "college-touchdown.wav"),
     ],
@@ -2010,7 +2015,7 @@ def test_download_horn_without_an_upload_is_an_error(app_dir, config_path, uploa
     assert message["type"] == "error" and message["section"] == "horn_action"
 
 
-@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah", "fb_td:BUF", None, 5])
+@pytest.mark.parametrize("team", ["../evil", "XXX", "nsh", "NSH", "wah_wah2", "fb_td:BUF", None, 5])
 def test_download_horn_rejects_unknown_team(app_dir, config_path, upload_dir, team):
     async def scenario(client):
         await _skip_initial(client)

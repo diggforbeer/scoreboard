@@ -1,8 +1,9 @@
 """Goal horn playback.
 
 Sounds are role slots, not per-team files (#612): a primary slot per sport (hockey's horn, the
-NFL's and college's touchdown and field goal), which belong to whoever the lead team is, and one
-secondary sound (the ding) for every other team's score. An ordered list of directories, an
+NFL's and college's touchdown and field goal), which belong to whoever the lead team is, a
+secondary sound (the ding) for a followed team's score, and the "wah wah" for the lead team's
+opponent scoring. An ordered list of directories, an
 upload before the shipped default, absence is never an error. Playback is fire-and-forget via
 aplay so it never blocks the render loop (aplay for WAV, mpg123 for MP3); a missing file or
 broken audio device is logged and otherwise ignored -- sound is a nice-to-have, not load-bearing.
@@ -23,9 +24,13 @@ log = logging.getLogger(__name__)
 DEFAULT_STEM = "_default"
 DEFAULT_NAME = f"{DEFAULT_STEM}.wav"
 
-#: The secondary sound (#311, #612): played when a followed team scores, or the lead team's
-#: opponent does, in any sport. An upload or drop-in of this name overrides the shipped one.
+#: The secondary sound (#311, #612): played when a followed team scores, in any sport. An upload
+#: or drop-in of this name overrides the shipped one.
 DING_STEM = "_ding"
+
+#: The "wah wah" sting (#307) for the lead team's opponent scoring, in any sport. One shared file;
+#: an upload or drop-in of this name overrides the shipped one.
+WAH_WAH_STEM = "_wah_wah"
 #: An alert profile's own sound (#657): ``alert_<profile sound>``. The value is a slug (the same
 #: rule as a profile name), which is what keeps nothing path-like out of a file name.
 ALERT_STEM_PREFIX = "alert_"
@@ -98,6 +103,7 @@ class GoalHornPlayer:
         enabled: bool = True,
         volume: int = 100,
         ding: bool = True,
+        wah_wah: bool = True,
         runner: Callable[[list[str]], Any] | None = None,
         mixer_runner: Callable[[list[str]], bool] | None = None,
     ) -> None:
@@ -106,6 +112,7 @@ class GoalHornPlayer:
         self.enabled = enabled
         self.volume = volume
         self.ding = ding
+        self.wah_wah = wah_wah
         self._run = runner or self._popen
         self._run_mixer = mixer_runner or self._amixer
         #: Why the last play() returned False, in words fit for the admin
@@ -123,6 +130,7 @@ class GoalHornPlayer:
         enabled: bool = True,
         volume: int = 100,
         ding: bool = True,
+        wah_wah: bool = True,
     ) -> GoalHornPlayer:
         return cls(
             default_directories(horn_dir),
@@ -130,11 +138,16 @@ class GoalHornPlayer:
             enabled=enabled,
             volume=volume,
             ding=ding,
+            wah_wah=wah_wah,
         )
 
     def path_for(self) -> Path | None:
         """The hockey primary horn: an upload before the shipped default."""
         return self._find(DEFAULT_STEM)
+
+    def wah_wah_path(self) -> Path | None:
+        """The opponent-score sting: uploads and drop-ins first, then the shipped file."""
+        return self._find(WAH_WAH_STEM)
 
     def ding_path(self) -> Path | None:
         """The secondary sound: uploads and drop-ins first, then the shipped file."""
@@ -189,6 +202,18 @@ class GoalHornPlayer:
         path = self.ding_path()
         if path is None:
             log.debug("No ding sound available")
+            return False
+        return self._launch(path)
+
+    def play_wah_wah(self, force: bool = False) -> bool:
+        """Launch the opponent-score sting. Off unless ``wah_wah`` is on (``force`` skips
+        that, for the admin page's Play button); never raises."""
+        self.last_error = ""
+        if not (self.enabled and (self.wah_wah or force)):
+            return False
+        path = self.wah_wah_path()
+        if path is None:
+            log.debug("No wah-wah sound available")
             return False
         return self._launch(path)
 
