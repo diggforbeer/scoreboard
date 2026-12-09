@@ -1295,11 +1295,11 @@ restarts only when the connection's own settings changed.
 - **paho is an optional, lazy import**: missing means the status line says so and the board carries on. It
   is `python3-paho-mqtt` in the image layer (a board flashed before this needs a **reflash**: the updater
   can't install apt packages, #284) and `paho-mqtt>=2` in the dev extras. **Both 1.x (Debian's `python3-paho-mqtt` is 1.x) and 2.x work**: the factory skips `CallbackAPIVersion` when paho has none, and `_on_connect` reads a 1.x int return code or a 2.x `ReasonCode`.
-  Debian trixie's packaged version is unverified (#663).
+  Verified on a real board with Debian's 1.x package (2026-12).
 - **Status** is one `MQTT` line in Board status (`connected to host:port since ...`, `disconnected ... since
   ...`, `off`); it never includes the user name or password.
-- Tests use a fake client (`tests/test_mqtt_bridge.py`, `tests/test_app_mqtt.py`): no broker in CI. Not
-  verified against a real broker or Home Assistant (#663).
+- Tests use a fake client (`tests/test_mqtt_bridge.py`, `tests/test_app_mqtt.py`): no broker in CI. Verified
+  against a real broker and Home Assistant by the owner (2026-12): alerts in, events out.
 
 ## Home Assistant docs and the Bambu blueprint (#662, epic #654)
 
@@ -1345,8 +1345,8 @@ baseline-without-firing rule of the thing it announces: `_on_goal`, `_detect_opp
 pre-game first, `intermission` needs the previous poll not in one; a restart mid-either stays quiet).
 `lead` is true for the lead (horn) team's event, `followed` for another followed team's; HA filters, or
 `lead_only` does it on the board. **The horn-mute button does not silence events** (a muted horn is about the
-room). The goal scorer is not in v1 (a later `goal_detail` event). Alert events have no `lead`. Not verified
-against a real broker (#663).
+room). The goal scorer is not in v1 (a later `goal_detail` event). Alert events have no `lead`. Verified
+against a real broker and HA (2026-12): the board's events reach HA, e.g. to trigger an action.
 
 ## Home Assistant discovery and state (#659, epic #654)
 
@@ -1362,7 +1362,7 @@ then only **changed** states, retained, QoS 1 (`_mqtt_states`; `scene` is the ki
 **The one command is `cmd/mute`** (`ON` / `OFF` = the button's horn mute, `_MuteCommand` on the inbox like a
 dismiss, so paho's thread never mutates). There is deliberately **no brightness number**: setting it from
 outside would fight the ambient sensor, night mode and the saved setting. Entity payloads follow HA's schema
-(tests check the shape) but have **not been checked against a real HA** (#663).
+(tests check the shape) and have been checked against a real HA (2026-12).
 
 ## Tiles (#661, epic #654)
 
@@ -1373,7 +1373,7 @@ default 120). The paho thread only validates and stores (own rate limit `TILE_RA
 reads `app.tiles.views()`. It shows only on the opt-in `tiles` rotation screen (`SHARED_SCREENS`, either
 sport's turn; football's idle screens are 128px only), the slot shared evenly between live tiles and skipped
 with none: `Renderer.draw_tile`, demo steps `tiles_progress` / `tiles_value`. Not an overlay and no sound.
-Unverified against a real broker or HA (#663).
+Not yet checked on a real broker or HA (#663), unlike alerts and events.
 
 ## Integrations tab (#660, epic #654)
 
@@ -1398,8 +1398,8 @@ answered by re-sending that one message.
   `app.events.recent` (`AdminServer(integrations=..., alert_submitter=...)`, module globals like the other
   providers; empty with no live app). **Send test alert** (`alert_test`) goes through `alerts.parse_message` and
   `submit_alert`, so a refused one comes back with its reason; the source is `admin page`.
-- Tests: `tests/test_admin_integrations.py`; one e2e round trip (`test_integrations_tab_saves_...`). Not verified
-  against a real broker (#663).
+- Tests: `tests/test_admin_integrations.py`; one e2e round trip (`test_integrations_tab_saves_...`). The alert and event paths it
+  configures are verified against a real broker (2026-12).
 
 ## Important dates (#524)
 

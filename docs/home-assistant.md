@@ -66,8 +66,8 @@ under Settings > Devices as **Scoreboard `<hostname>`** with:
   does), and a **Dismiss alert** button.
 
 Events are moments, not states: they are not retained, and one that happens while the broker is down is dropped
-rather than replayed later. States are retained and refreshed after every reconnect. Not yet checked against a
-real Home Assistant (#663); the entity names above are the board's, so check Settings > Devices if one is missing.
+rather than replayed later. States are retained and refreshed after every reconnect. Checked against a
+real Home Assistant; the entity names above are the board's, so check Settings > Devices if one is missing.
 
 Example: flash the lights when the Predators score, from the Goal event entity:
 
@@ -202,4 +202,5 @@ topic with a different profile (a washing machine to `laundry`, a doorbell to `d
 - **Alerts show but are silent**: the profile's `sound` is `none`, `[audio]` is off, or the USB audio
   device isn't set; Audio tab > Test sound.
 
-Not yet verified on real hardware, a real broker or a real printer: tracked in #663.
+Verified on a real broker, a real Home Assistant (events out, alerts in) and a real Bambu printer. Still open in #663:
+tiles, the slide animation's cost at 20fps on a Pi 4, USB audio `stop()`, and retained-state/LWT behaviour across a broker restart.
