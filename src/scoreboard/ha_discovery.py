@@ -71,11 +71,12 @@ class Device:
         return info
 
 
+# No "object_id": newer Home Assistant releases dropped it and reject a config that carries it,
+# which silently drops every entity (the device then never appears). The id derives from the names.
 def _entity(device: Device, key: str, name: str, extra: dict[str, Any]) -> dict[str, Any]:
     return {
         "name": name,
         "unique_id": f"{device.uid}_{key}",
-        "object_id": f"{device.uid}_{key}",
         "device": device.info(),
         "availability_topic": f"{device.base}/availability",
         "payload_available": "online",
@@ -106,7 +107,6 @@ def discovery_messages(device: Device) -> list[tuple[str, str]]:
                     {
                         "state_topic": f"{base}/event/{name}",
                         "event_types": [name],
-                        "value_template": '{"event_type": "' + name + '"}',
                         "icon": "mdi:hockey-puck",
                     },
                 ),

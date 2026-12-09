@@ -92,6 +92,9 @@ def build_payload(
     payload: dict[str, Any] = {
         "v": PAYLOAD_VERSION,
         "event": name,
+        # Home Assistant's MQTT event entity reads this key and keeps every other key as an
+        # attribute, so the discovery config needs no template (a fixed one dropped them all).
+        "event_type": name,
         "id": event_id,
         "ts": now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

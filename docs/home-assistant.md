@@ -58,7 +58,7 @@ under Settings > Devices as **Scoreboard `<hostname>`** with:
 
 - **Event entities** for each event the board sends (goal, opponent goal, touchdown, field goal, penalty,
   game start, intermission, final, streak, champion, alert shown, alert dismissed). Automations trigger on
-  them; the event's attributes carry `team`, `lead`, `followed`, `score`, `opponent`... (`lead` is true when it is
+  them; the event's attributes carry (every key of the board's JSON, `event_type` included) `team`, `lead`, `followed`, `score`, `opponent`... (`lead` is true when it is
   your lead team). `[integrations]` can switch events off or send only your lead team's.
 - **Sensors**: `Scene` (what the panel is showing), `Brightness`, `Lead team game` (`none` / `pregame` / `live` /
   `final`, the hockey favourite's game today) and `Alert` (the text showing, else `none`).
@@ -66,8 +66,8 @@ under Settings > Devices as **Scoreboard `<hostname>`** with:
   does), and a **Dismiss alert** button.
 
 Events are moments, not states: they are not retained, and one that happens while the broker is down is dropped
-rather than replayed later. States are retained and refreshed after every reconnect. Not yet checked against a
-real Home Assistant (#663); the entity names above are the board's, so check Settings > Devices if one is missing.
+rather than replayed later. States are retained and refreshed after every reconnect. Checked against a
+real Home Assistant; the entity names above are the board's, so check Settings > Devices if one is missing.
 
 Example: flash the lights when the Predators score, from the Goal event entity:
 
@@ -181,8 +181,15 @@ the print's name is the text. To change the look or the sound, edit the profile 
 the blueprint.
 
 The state names the blueprint compares against (`finish`, `failed`, `pause`) are inputs, because they
-come from the integration, not from this repo. They have not been checked against a real printer yet
-(#663); if your printer reports other words, change the three inputs.
+come from the integration, not from this repo. They match the **Print status** sensor's options on a real
+A1 mini (checked 2026-12-06): `idle`, `init`, `slicing`, `prepare`, `running`, `pause`, `finish`,
+`failed`, `offline`, `unknown`. If your printer reports other words, change the three inputs.
+
+A print starting is `prepare` (or `slicing`/`init`) to `running`, and a resume is `pause` to `running`.
+The blueprint does not alert on those; an automation of your own can publish an `info` alert for them.
+Leave `offline` and `unknown` out of its `from` list, so the printer reconnecting mid-print is not
+announced as a new print. The topic is the board's base topic exactly as its MQTT status shows it (it
+is `scoreboard` when the Topic base field says so, else `scoreboard/<hostname>`).
 
 The same shape works for anything else: copy the blueprint, change the trigger, and publish to the same
 topic with a different profile (a washing machine to `laundry`, a doorbell to `doorbell`).
@@ -193,9 +200,13 @@ topic with a different profile (a washing machine to `laundry`, a doorbell to `d
 - **`disconnected from ... since ...`**: the broker is unreachable or refused the login; the board
   retries by itself (1-60 s backoff) and carries on as normal meanwhile. The journal has the reason:
   `journalctl -u scoreboard | grep MQTT`.
+- **Home Assistant never shows the device**: listen to `#` in HA's MQTT page and read the topic of a
+  `.../config` message. It must start with `homeassistant/` (the **Discovery prefix** field); a stray
+  `:8123` or a trailing slash there publishes the config where HA does not look. Also use the broker's IP
+  address, not `homeassistant.local`, if the board cannot resolve mDNS names (`getent hosts <name>`).
 - **Nothing happens when you publish**: watch `scoreboard/<hostname>/alert/error` (HA: MQTT
   integration > Configure > Listen to a topic) for the reason, and check the topic spelling.
 - **Alerts show but are silent**: the profile's `sound` is `none`, `[audio]` is off, or the USB audio
   device isn't set; Audio tab > Test sound.
 
-Not yet verified on real hardware, a real broker or a real printer: tracked in #663.
+Verified on a real board with a real broker, Home Assistant and Bambu printer.
