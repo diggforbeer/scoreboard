@@ -205,7 +205,8 @@ scores_grid = false         # with no favourite game up, show today's games four
 enabled = true
 device = ""                 # ALSA device, e.g. "plughw:1,0"; empty = aplay's default
 horn_dir = ""                # override the search path for the sound files
-ding = true                  # secondary sound when a lower-ranked team of yours, or the other team, scores
+ding = true                  # secondary sound when a lower-ranked team of yours scores
+wah_wah = true               # "wah wah" when the team playing your top team scores
 
 [wifi]
 ssid = ""                    # leave empty if you're using wired ethernet instead
@@ -308,7 +309,7 @@ favourite's score every cycle. When your favourite isn't playing, live
 followed games take equal turns. When a followed team scores, the board
 jumps straight to that game's GOAL screen (and the scorer after it) from
 whichever game was up. The horn still only plays for your top team (a followed team's goal plays the secondary
-sound instead, `audio.ding`), and
+sound instead, `audio.ding`; the other team scoring plays the "wah wah", `audio.wah_wah`), and
 in your favourite's own game only its goals count: a followed team scoring
 against your favourite is never celebrated.
 Standings, leaders, the matchup and three stars stay your favourite's.

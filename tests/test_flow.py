@@ -96,6 +96,7 @@ class RecordingHorn:
     def __init__(self) -> None:
         self.calls: list[str] = []
         self.ding_calls = 0
+        self.wah_calls = 0
         self.football_calls: list[str] = []
         self.football_college: list[bool] = []
         self.alert_calls: list[str] = []
@@ -119,6 +120,10 @@ class RecordingHorn:
 
     def play_ding(self) -> bool:
         self.ding_calls += 1
+        return True
+
+    def play_wah_wah(self) -> bool:
+        self.wah_calls += 1
         return True
 
 
@@ -486,18 +491,19 @@ def test_opponent_goal_does_not_fire(day):
     assert scene(app)[0] == "game"
 
 
-def test_opponent_goal_plays_the_secondary_sound_but_not_the_horn(day):
+def test_opponent_goal_plays_the_wah_wah_but_not_the_horn_or_ding(day):
     app, clock, client = day
     client.today[1] = dataclasses.replace(client.today[1], state="LIVE", period=1)
     tick(app, clock, hours=6, minutes=5)
-    assert app.horn.ding_calls == 0
+    assert app.horn.wah_calls == 0
 
     client.today[1] = score(dataclasses.replace(client.today[1], state="LIVE", period=1), away=1)
     tick(app, clock, minutes=1)
-    assert app.horn.ding_calls == 1
+    assert app.horn.wah_calls == 1
+    assert app.horn.ding_calls == 0
     assert app.horn.calls == []
     tick(app, clock, minutes=1)
-    assert app.horn.ding_calls == 1, "fires once per goal"
+    assert app.horn.wah_calls == 1, "fires once per goal"
 
 
 def test_favourite_goal_does_not_play_the_secondary_sound(day):
@@ -2132,14 +2138,14 @@ def test_the_ding_is_silenced_by_the_button_mute(followed):
     assert app.horn.ding_calls == 0
 
 
-def test_a_followed_opponent_plays_the_secondary_sound_once(day):
+def test_a_followed_opponent_plays_the_wah_wah_once(day):
     app, clock, client = day
     set_follow(app.settings, ["TBL"])
     client.today[1] = _live(client.today[1])
     tick(app, clock, hours=6)
     client.today[1] = _live(client.today[1], away=1)  # TBL scores on NSH
     tick(app, clock, seconds=1)
-    assert app.horn.ding_calls == 1
+    assert (app.horn.wah_calls, app.horn.ding_calls) == (1, 0)
 
 
 def test_the_favourites_goal_plays_the_horn_not_the_ding(followed):
@@ -2174,6 +2180,10 @@ def test_startup_horn_carries_the_ding_setting(fake_backend):
     off = Settings.from_dict({"audio": {"ding": False}})
     app = ScoreboardApp(off, client=FlowClient(), backend=fake_backend)
     assert app.horn.ding is False
+    app = ScoreboardApp(
+        Settings.from_dict({"audio": {"wah_wah": False}}), client=FlowClient(), backend=fake_backend
+    )
+    assert app.horn.wah_wah is False
 
 
 # --------------------------------------------------------------------------
@@ -3013,8 +3023,8 @@ def test_the_streaker_really_draws(day):
     assert app.matrix.swaps >= 2
 
 
-def test_college_cues_play_the_one_secondary_sound_unless_muted(day):
-    """#612: a followed team's score and the opponent's share the ding, through the mute."""
+def test_football_cues_pick_the_ding_or_the_wah_wah_unless_muted(day):
+    """#612: a followed team's score is the ding, the opponent's the wah wah, both muted."""
     from scoreboard.football.events import Scope, Touchdown
     from test_football_events import make_play
 
@@ -3023,7 +3033,8 @@ def test_college_cues_play_the_one_secondary_sound_unless_muted(day):
     common = {"play": play, "game_id": 1, "team": "NYG", "scope": Scope.QUICK}
     app._on_football_sound(Touchdown(**common, cue="ding"), True)
     app._on_football_sound(Touchdown(**common, cue="opponent"), True)
-    assert (app.horn.ding_calls, app.horn.football_calls) == (2, [])
+    assert (app.horn.ding_calls, app.horn.wah_calls, app.horn.football_calls) == (1, 1, [])
     app._horn_muted_until = app.monotonic() + 3600
     app._on_football_sound(Touchdown(**common, cue="ding"), True)
-    assert app.horn.ding_calls == 2
+    app._on_football_sound(Touchdown(**common, cue="opponent"), True)
+    assert (app.horn.ding_calls, app.horn.wah_calls) == (1, 1)

@@ -173,6 +173,7 @@ interface AudioConfig {
   horn_dir: string
   volume: number
   ding: boolean
+  wah_wah: boolean
 }
 
 // One row per sound actually sitting in the admin page's writable upload directory
@@ -190,7 +191,8 @@ const HORN_SLOTS: [string, string][] = [
   ['fb_fg', 'NFL: your team kicks a field goal'],
   ['cfb_td', 'College football: your team scores a touchdown'],
   ['cfb_fg', 'College football: your team kicks a field goal'],
-  ['ding', 'Secondary: a team you follow scores, or the other team does'],
+  ['ding', 'Secondary: a team you follow scores'],
+  ['wah_wah', 'Wah wah: the team you are playing scores'],
 ]
 
 function hornLabel(team: string): string {
@@ -3657,7 +3659,19 @@ function App() {
                   onChange={(e) => audioSave.edit({ ...audio, ding: e.target.checked })}
                 />
                 <label className="form-check-label" htmlFor="audio-ding">
-                  Play the secondary sound when a team you follow scores, or the other team does
+                  Play the secondary sound when a team you follow scores
+                </label>
+              </div>
+              <div className="form-check mb-3">
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  id="audio-wah-wah"
+                  checked={audio.wah_wah}
+                  onChange={(e) => audioSave.edit({ ...audio, wah_wah: e.target.checked })}
+                />
+                <label className="form-check-label" htmlFor="audio-wah-wah">
+                  Play the wah wah when the team you are playing scores
                 </label>
               </div>
               <div className="mb-3">

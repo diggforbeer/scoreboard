@@ -290,6 +290,7 @@ from .audio import (
     DEFAULT_STEM,
     DING_STEM,
     HORN_EXTENSIONS,
+    WAH_WAH_STEM,
     GoalHornPlayer,
     college_stem,
     football_default_stem,
@@ -458,6 +459,7 @@ _AUDIO_FIELDS: dict[str, _FieldSpec] = {
     "horn_dir": _FieldSpec("str"),
     "volume": _FieldSpec("int"),
     "ding": _FieldSpec("bool"),
+    "wah_wah": _FieldSpec("bool"),
 }
 
 #: Mirrors ScoreboardConfig's own fields (config.py), same convention.
@@ -1210,6 +1212,7 @@ def _current_horn(settings: Settings) -> GoalHornPlayer:
         enabled=settings.audio.enabled,
         volume=settings.audio.volume,
         ding=settings.audio.ding,
+        wah_wah=settings.audio.wah_wah,
     )
 
 
@@ -1288,6 +1291,7 @@ HORN_SLOTS: dict[str, str] = {
     "cfb_td": college_stem("td"),
     "cfb_fg": college_stem("fg"),
     "ding": DING_STEM,
+    "wah_wah": WAH_WAH_STEM,
 }
 
 
@@ -1435,6 +1439,7 @@ _HORN_DOWNLOAD_NAMES = {
     "cfb_td": "college-touchdown",
     "cfb_fg": "college-field-goal",
     "ding": "secondary-sound",
+    "wah_wah": "opponent-scores-sound",
 }
 
 
@@ -1495,6 +1500,8 @@ def _play_named_horn(settings: Settings, team: object) -> tuple[bool, str]:
     horn.apply_volume()
     if team == "ding":
         found, played = horn.ding_path(), horn.play_ding(force=True)
+    elif team == "wah_wah":
+        found, played = horn.wah_wah_path(), horn.play_wah_wah(force=True)
     elif isinstance(team, str) and team.startswith(ALERT_STEM_PREFIX):
         # An alert profile's sound, played the way the board plays it (``play_alert``: the
         # upload, else the ding), so the preview is what an alert will sound like.

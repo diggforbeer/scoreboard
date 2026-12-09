@@ -209,12 +209,17 @@ device = ""
 horn_dir = ""
 
 # Play the secondary sound, a short synthesized "ding", when a lower-ranked
-# team of yours scores in a live game (whether or not your favourite is playing)
-# or when the other team scores against your top team. On by default; it does
-# nothing unless a second team is ranked. Follows the broadcast delay, the
+# team of yours scores in a live game (whether or not your favourite is playing).
+# On by default; it does nothing unless a second team is ranked. Follows the broadcast delay, the
 # volume and the button mute. Drop a _ding.wav into the horn directory (or
 # the admin page's upload folder) to replace it.
 ding = true
+
+# Play the "wah wah" (a synthesized sad trombone) when the team playing your top
+# team scores, in any sport. On by default. Follows the broadcast delay, the
+# volume and the button mute. Drop a _wah_wah.wav into the horn directory (or
+# the admin page's upload folder) to replace it.
+wah_wah = true
 
 [status]
 # A small web page showing what the board currently thinks is going on

@@ -61,8 +61,8 @@ class Event:
     scope: Scope
     #: Only the favourite's touchdown and made field goal carry a sound (to start).
     sound: bool = False
-    #: The secondary sound (#612): ``ding`` when a followed team scores, ``opponent`` when the
-    #: lead team's opponent does (both play the one secondary sound). Empty for everything else.
+    #: The non-primary sound (#612): ``ding`` when a followed team scores, ``opponent`` when the
+    #: lead team's opponent does (the wah wah). Empty for everything else.
     cue: str = ""
     #: The score after the play.
     away_score: int = 0
@@ -271,11 +271,11 @@ class EventDetector:
         return GenericScore(**common, scope=scope)
 
     def _cue(self, team: str, game: FbGame, cfg) -> str:
-        """The secondary-sound cue of a touchdown or made field goal by ``team`` (#612).
+        """The ding / wah-wah cue of a touchdown or made field goal by ``team`` (#612).
 
         The lead team's own score has the primary slot, not a cue. Anyone else in the lead
         team's game is its opponent (a followed team scoring on it is one too, as in hockey);
-        a followed team elsewhere is a ``ding``. Both play the one secondary sound.
+        a followed team elsewhere is a ``ding``; the opponent plays the wah wah.
         """
         horn = getattr(cfg, "horn_team", None)
         if not horn or team == horn:

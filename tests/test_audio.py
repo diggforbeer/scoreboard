@@ -333,28 +333,58 @@ def test_shipped_football_sounds_are_reproducible_and_match_the_horn_format():
         assert frames == module.generate(notes)
 
 
-def test_the_retired_wah_wah_key_is_ignored_and_logged_once_not_warned(caplog, monkeypatch):
-    """#612: the opponent's sound is merged into the secondary; an old board's key is not a typo."""
-    import logging
-
-    from scoreboard import config
-
-    monkeypatch.setattr(config, "_retired_logged", set())
-    raw = {"audio": {"wah_wah": True, "ding": False}}
-    with caplog.at_level(logging.INFO, logger="scoreboard.config"):
-        settings = config.Settings.from_dict(raw)
-        config.Settings.from_dict(raw)
-    assert settings.audio.ding is False
-    retired = [r for r in caplog.records if "retired config key" in r.getMessage()]
-    assert [r.args[0] for r in retired] == ["wah_wah"]
-    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+def test_wah_wah_is_on_by_default_and_plays_its_own_file(tmp_path):
+    touch(tmp_path / "_wah_wah.wav")
+    touch(tmp_path / "_ding.wav")
+    runner = RecordingRunner()
+    player = GoalHornPlayer([tmp_path], device="plughw:1,0", runner=runner)
+    assert player.play_wah_wah() is True
+    assert runner.calls == [["aplay", "-q", "-D", "plughw:1,0", str(tmp_path / "_wah_wah.wav")]]
 
 
-def test_a_saved_audio_section_drops_the_retired_wah_wah_key(tmp_path):
+def test_wah_wah_off_switch_and_force(tmp_path):
+    touch(tmp_path / "_wah_wah.wav")
+    runner = RecordingRunner()
+    player = GoalHornPlayer([tmp_path], wah_wah=False, runner=runner)
+    assert player.play_wah_wah() is False
+    assert runner.calls == []
+    assert player.play_wah_wah(force=True) is True
+
+
+def test_wah_wah_upload_beats_the_shipped_file_and_missing_is_not_an_error(tmp_path):
+    uploads, shipped = tmp_path / "up", tmp_path / "ship"
+    uploads.mkdir()
+    shipped.mkdir()
+    runner = RecordingRunner()
+    assert GoalHornPlayer([uploads], runner=runner).play_wah_wah() is False
+    touch(uploads / "_wah_wah.wav")
+    touch(shipped / "_wah_wah.wav")
+    assert GoalHornPlayer([uploads, shipped]).wah_wah_path() == uploads / "_wah_wah.wav"
+    assert GoalHornPlayer([uploads], enabled=False, runner=runner).play_wah_wah() is False
+
+
+def test_shipped_wah_wah_is_reproducible_and_matches_the_horn_format():
+    import importlib.util
+    import wave
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "make_wah_wah.py"
+    spec = importlib.util.spec_from_file_location("make_wah_wah", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    shipped = module.OUT
+    with wave.open(str(shipped)) as wah, wave.open(str(shipped.with_name("_default.wav"))) as horn:
+        assert wah.getparams()[:3] == horn.getparams()[:3]
+        assert 1.0 <= wah.getnframes() / wah.getframerate() <= 6.0
+        frames = wah.readframes(wah.getnframes())
+    assert frames == module.generate()
+
+
+def test_the_audio_section_reads_and_saves_wah_wah(tmp_path):
     from scoreboard.config import Settings
 
     path = tmp_path / "scoreboard.toml"
-    path.write_text("[audio]\nenabled = true\nwah_wah = true\n")
-    Settings.load(path).save({"audio": {"ding": False}})
-    assert "wah_wah" not in path.read_text()
-    assert Settings.load(path).audio.ding is False
+    path.write_text("[audio]\nenabled = true\nwah_wah = false\n")
+    assert Settings.load(path).audio.wah_wah is False
+    Settings.load(path).save({"audio": {"wah_wah": True}})
+    assert Settings.load(path).audio.wah_wah is True
+    assert Settings.from_dict({}).audio.wah_wah is True

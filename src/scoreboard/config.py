@@ -560,10 +560,12 @@ class AudioConfig:
     #: (PanelConfig.max_brightness, NightModeConfig.dim_brightness's own
     #: upper end).
     volume: int = 100
-    #: The secondary sound (#311, #612): played when a followed (lower-ranked) team scores, or
-    #: the lead team's opponent does, in a live game. On by default: it does nothing without a
-    #: second ranked team.
+    #: The secondary sound (#311, #612): played when a followed (lower-ranked) team scores in a
+    #: live game. On by default: it does nothing without a second ranked team.
     ding: bool = True
+    #: The "wah wah" (#307): played when the lead team's opponent scores in a live game, in any
+    #: sport. Its own sound, apart from the ding, so a goal against you sounds different.
+    wah_wah: bool = True
 
     def __post_init__(self) -> None:
         self.volume = max(0, min(100, self.volume))
@@ -1295,9 +1297,6 @@ RETIRED_KEYS: dict[str, dict[str, str]] = {
         "rotation": "merged into the one [[rotation]] list, which now takes football screens too",
         "favourite_team": "replaced by the ranked [[teams]] list (add your team on the admin page)",
         "also_follow": "replaced by the ranked [[teams]] list (add your teams on the admin page)",
-    },
-    "audio": {
-        "wah_wah": "merged into the one secondary sound (ding) for followed and opposing scores",
     },
     "holiday": {
         "flyby_min_minutes": "replaced by flyby_frequency",
