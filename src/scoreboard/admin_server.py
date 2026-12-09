@@ -421,9 +421,10 @@ CACHE_CLEARER: Callable[[str], bool] | None = None
 #: recent events), and the way to hand it a test alert. ``None`` with no live board.
 INTEGRATIONS_PROVIDER: Callable[[], dict[str, Any]] | None = None
 ALERT_SUBMITTER: Callable[[dict[str, Any]], str | None] | None = None
-#: A goal horn can run to 30 seconds (``audio_normalize.MAX_SECONDS``): 8 MB holds that even as a
-#: WAV, and still protects the SD card from an accidental multi-minute file (#193).
-HORN_MAX_BYTES = 8 * 1024 * 1024
+#: A goal horn can run to 60 seconds (``audio_normalize.MAX_SECONDS``): 16 MB holds that even as a
+#: stereo 44.1 kHz WAV (10.6 MB), and still protects the SD card from an accidental
+#: multi-minute file (#193).
+HORN_MAX_BYTES = 16 * 1024 * 1024
 #: Uploads ride the WebSocket as base64 (~4/3 the raw size) plus a little
 #: JSON framing, so the library's default 1 MiB frame cap has to be raised
 #: to fit a HORN_MAX_BYTES file. Applies to every message on the socket;

@@ -1635,7 +1635,7 @@ Not verified on hardware (#4): how the pixel icons read on a real P2.5 panel.
 - **Sound uploads (#193, #612)**: the admin page's Audio tab uploads a WAV for one of the fixed
   sound slots (`HORN_SLOTS`: `default`, `fb_td`, `fb_fg`, `cfb_td`, `cfb_fg`, `ding`, `wah_wah`), over the
   existing WebSocket as base64 (`upload_horn`; `max_size` raised to fit the
-  8 MB `HORN_MAX_BYTES` cap) rather than a new HTTP POST path -- the file
+  16 MB `HORN_MAX_BYTES` cap) rather than a new HTTP POST path -- the file
   name is never client-supplied, only a validated team key. Files land in
   `/var/lib/scoreboard/horns` (`audio.upload_directory()`, persistent
   across reflash/update, unlike `/usr/share`), which `default_directories()`
@@ -1658,12 +1658,12 @@ Not verified on hardware (#4): how the pixel icons read on a real P2.5 panel.
   seam), any format incl. M4A/OGG/FLAC, `-t` cut at `MAX_SECONDS`+1, fixed
   argv, temp files, 30s timeout. **Fallback for boards flashed without it
   (the updater can't install apt packages, #284):** `wave` for WAV and
-  `mpg123 -n 1000 -w` for MP3; any other format is rejected with
+  `mpg123 -n 3000 -w` for MP3; any other format is rejected with
   `sudo apt-get install -y ffmpeg`. Gain is deliberately an RMS match, not
   ffmpeg's `loudnorm`: that targets integrated LUFS, a different measure
   from the horn's RMS, and is unreliable on clips this short. `mpg123` stays
   for playback of old `.mp3` uploads and the fallback. Over `MAX_SECONDS`
-  (30) is rejected, not trimmed; a near-silent file is stored unchanged (a
+  (60) is rejected, not trimmed; a near-silent file is stored unchanged (a
   non-WAV as its decoded WAV) with a note. `_save_horn` runs in
   `asyncio.to_thread` and replies `note`/`gain_db`, shown by the upload
   message. Existing uploads are left alone (re-upload to normalise; no

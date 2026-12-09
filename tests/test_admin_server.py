@@ -1557,7 +1557,7 @@ def test_upload_horn_ffmpeg_timeout_is_a_readable_error(
 def test_upload_horn_ffmpeg_over_long_clip_is_rejected(
     app_dir, config_path, upload_dir, monkeypatch
 ):
-    _fake_ffmpeg(monkeypatch, wav_b64=_tone_b64(3000, seconds=31))
+    _fake_ffmpeg(monkeypatch, wav_b64=_tone_b64(3000, seconds=61, rate=4000))
     assert "too long" in _upload("default", _mp3_b64())["message"]
 
 
@@ -1634,8 +1634,14 @@ def test_upload_horn_silent_file_is_stored_unchanged(app_dir, config_path, uploa
     assert (upload_dir / "_default.wav").read_bytes() == base64.b64decode(data)
 
 
+def test_upload_horn_accepts_a_clip_just_under_a_minute(app_dir, config_path, upload_dir):
+    reply = _upload("default", _tone_b64(3000, seconds=59, rate=4000))
+    assert reply["type"] != "error", reply
+    assert (upload_dir / "_default.wav").exists()
+
+
 def test_upload_horn_rejects_over_long_clip(app_dir, config_path, upload_dir):
-    reply = _upload("default", _tone_b64(3000, seconds=31))
+    reply = _upload("default", _tone_b64(3000, seconds=61, rate=4000))
     assert reply["type"] == "error" and "too long" in reply["message"]
     assert not upload_dir.exists()
 
