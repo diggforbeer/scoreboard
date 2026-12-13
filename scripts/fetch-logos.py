@@ -200,6 +200,9 @@ def lit_mean(image) -> float:
 #: brighter one. ESPN's ``500-dark`` art is sometimes a flat white silhouette (Clemson's paw) of a
 #: team whose default art is orange: brighter, but it throws the colour away.
 CHROMA_MARGIN = 30.0
+#: The least mean luma a variant needs to count as art at all (maroon is 17; near-black is not):
+#: below the ``LIFT_FLOOR`` ``lift_dim`` brightens it, so a dim colourful crest still beats white.
+MIN_READABLE_MEAN = 15.0
 
 
 def lit_chroma(image) -> float:
@@ -216,11 +219,11 @@ def lit_chroma(image) -> float:
 def best_variant(candidates: dict[str, bytes], size: int):
     """``(name, image)`` of the downloaded variant that suits a black panel: ESPN's ``500-dark``
     art is drawn for dark backgrounds but is not always the better one (some marks are only on
-    the default art). Among variants bright enough to read (``LIFT_FLOOR``) the clearly more
-    colourful one wins, so a white silhouette does not replace a team's colours; otherwise the
+    the default art). Among variants with some light in them (``MIN_READABLE_MEAN``), the clearly
+    more colourful one wins, so a white silhouette does not replace a team's colours; otherwise the
     brightest. Ties keep the dark variant."""
     rendered = {name: rasterise_png(data, size) for name, data in candidates.items()}
-    readable = {n: i for n, i in rendered.items() if lit_mean(i) >= LIFT_FLOOR} or rendered
+    readable = {n: i for n, i in rendered.items() if lit_mean(i) >= MIN_READABLE_MEAN} or rendered
     top_chroma = max(lit_chroma(i) for i in readable.values())
     pool = {n: i for n, i in readable.items() if lit_chroma(i) >= top_chroma - CHROMA_MARGIN}
     order = sorted(pool, key=lambda name: (-lit_mean(pool[name]), name != "dark"))
