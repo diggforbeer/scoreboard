@@ -208,3 +208,17 @@ def test_a_dim_crest_is_brightened(monkeypatch, tmp_path, capsys):
 
 def test_lit_mean_of_nothing_is_zero():
     assert script.lit_mean(Image.new("RGBA", (4, 4), (0, 0, 0, 0))) == 0.0
+
+
+def test_a_flat_white_dark_variant_does_not_beat_the_teams_colours():
+    """Clemson's ``500-dark`` crest is a plain white paw; the default is orange (seen on a real
+    board: a white paw on the bowl preview)."""
+    n = Net(dark={"CLEM": png((255, 255, 255))}, default={"CLEM": png((246, 126, 0))})
+    name, image = script.best_variant({"default": n.default["CLEM"], "dark": n.dark["CLEM"]}, 12)
+    assert name == "default" and script.lit_chroma(image) > 200
+
+
+def test_a_dim_coloured_variant_still_loses_to_a_readable_one():
+    n = Net(dark={"UGA": png((40, 0, 0))}, default={"UGA": png((230, 230, 230))})
+    name, _ = script.best_variant({"default": n.default["UGA"], "dark": n.dark["UGA"]}, 12)
+    assert name == "default"

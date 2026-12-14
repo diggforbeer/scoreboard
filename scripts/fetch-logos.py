@@ -196,13 +196,38 @@ def lit_mean(image) -> float:
     return sum(0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b, _ in lit) / len(lit)
 
 
+#: How much more colourful (mean max-min channel spread, 0-255) one variant must be to beat a
+#: brighter one. ESPN's ``500-dark`` art is sometimes a flat white silhouette (Clemson's paw) of a
+#: team whose default art is orange: brighter, but it throws the colour away.
+CHROMA_MARGIN = 30.0
+#: The least mean luma a variant needs to count as art at all (maroon is 17; near-black is not):
+#: below the ``LIFT_FLOOR`` ``lift_dim`` brightens it, so a dim colourful crest still beats white.
+MIN_READABLE_MEAN = 15.0
+
+
+def lit_chroma(image) -> float:
+    """The mean colour spread (max minus min channel, 0-255) of the lit pixels of an RGBA
+    ``image``: 0 for white, grey or black art, high for saturated art; 0.0 with nothing lit."""
+    px = image.load()
+    width, height = image.size
+    lit = [px[x, y][:3] for y in range(height) for x in range(width) if px[x, y][3] >= 48]
+    if not lit:
+        return 0.0
+    return sum(max(c) - min(c) for c in lit) / len(lit)
+
+
 def best_variant(candidates: dict[str, bytes], size: int):
-    """``(name, image)`` of the downloaded variant that reads brightest at ``size``: ESPN's
-    ``500-dark`` art is drawn for dark backgrounds but is not always the better one (some marks
-    are only on the default art). Ties keep the dark variant."""
+    """``(name, image)`` of the downloaded variant that suits a black panel: ESPN's ``500-dark``
+    art is drawn for dark backgrounds but is not always the better one (some marks are only on
+    the default art). Among variants with some light in them (``MIN_READABLE_MEAN``), the clearly
+    more colourful one wins, so a white silhouette does not replace a team's colours; otherwise the
+    brightest. Ties keep the dark variant."""
     rendered = {name: rasterise_png(data, size) for name, data in candidates.items()}
-    order = sorted(rendered, key=lambda name: (-lit_mean(rendered[name]), name != "dark"))
-    return order[0], rendered[order[0]]
+    readable = {n: i for n, i in rendered.items() if lit_mean(i) >= MIN_READABLE_MEAN} or rendered
+    top_chroma = max(lit_chroma(i) for i in readable.values())
+    pool = {n: i for n, i in readable.items() if lit_chroma(i) >= top_chroma - CHROMA_MARGIN}
+    order = sorted(pool, key=lambda name: (-lit_mean(pool[name]), name != "dark"))
+    return order[0], pool[order[0]]
 
 
 def fetch_college_table():
