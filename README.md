@@ -84,7 +84,7 @@
 | src/scoreboard/football/idle\_screens.py          |       68 |        0 |    100% |           |
 | src/scoreboard/football/idle\_views.py            |      296 |        3 |     99% |250, 425-426 |
 | src/scoreboard/football/live\_capture.py          |      156 |        2 |     99% |   216-217 |
-| src/scoreboard/football/mode.py                   |      626 |       17 |     97% |301-304, 315, 364-366, 442, 1035-1039, 1167-1168, 1179 |
+| src/scoreboard/football/mode.py                   |      626 |       12 |     98% |301-304, 315, 364-366, 442, 1167-1168, 1179 |
 | src/scoreboard/football/models.py                 |      334 |        2 |     99% |   35, 267 |
 | src/scoreboard/football/pacing.py                 |       42 |        0 |    100% |           |
 | src/scoreboard/football/people.py                 |      137 |        0 |    100% |           |
@@ -120,7 +120,7 @@
 | src/scoreboard/updater.py                         |      287 |       28 |     90% |115-116, 134, 154, 172-176, 180-185, 251-253, 277, 313-318, 322-328, 339, 461, 465 |
 | src/scoreboard/wifi.py                            |      140 |      109 |     22% |73-75, 94-142, 154-165, 169-171, 176-179, 183-185, 193-195, 203-213, 217-224, 228-240, 250-254, 261-265, 276-288, 292-296 |
 | src/scoreboard/wifi\_join.py                      |       86 |        7 |     92% |112-114, 117-118, 201-202 |
-| **TOTAL**                                         | **18979** |  **550** | **97%** |           |
+| **TOTAL**                                         | **18979** |  **545** | **97%** |           |
 
 
 ## Setup coverage badge
