@@ -772,15 +772,13 @@ def _draw_presents_and_snow(
 
 # -- The Grinch (an Easter egg on the Christmas clock) -----------------------------
 #
-# Rare, like the tree eggs (#509): the Grinch sneaks along the bottom of the clock screen, takes
-# the presents from each corner into his sack, and slinks off. Paced by ``GRINCH_GAP_FACTOR`` from
+# Like the tree eggs (#509): the Grinch sneaks along the bottom of the clock screen, takes
+# the presents from each corner into his sack, and slinks off. Paced by
 # the Holiday Cheer ``flyby_frequency`` gap range, started the first time the clock is drawn once
 # it is due (``ScoreboardApp._grinch_egg``). Everything here is a pure function of the run's age.
 # Deliberately kept out of README.md, screens.md, demo mode and the rendered snapshots (owner's
 # call, like the other eggs): ``test_holiday.py`` pins that.
 
-#: He plays this many times less often than the fly-bys at the same setting.
-GRINCH_GAP_FACTOR = 3
 GRINCH_SPEED = 16.0
 #: Longest slice of one frame counted toward the run, so a run cut short by the screen changing
 #: waits for the clock to come back and carries on, rather than ending unseen.
@@ -1598,8 +1596,8 @@ def christmas_countdown(day: date) -> tuple[str, str] | None:
 
 # -- Christmas tree Easter eggs (#509) -----------------------------------------
 #
-# Rare extras on the tree screen. Paced like the Thanksgiving turkey (#516): a timer drawn from
-# the Holiday Cheer ``flyby_frequency`` gap range, stretched by ``TREE_EGG_GAP_FACTOR``, plays one
+# Extras on the tree screen. Paced like the Thanksgiving turkey (#516): a timer drawn from
+# the Holiday Cheer ``flyby_frequency`` gap range, plays one
 # the first time the tree is drawn once it is due; ``pick_tree_egg`` chooses which. The board
 # only drops into the fast loop while the squirrel or fire moves.
 # Deliberately kept out of README.md, screens.md, demo mode and the rendered snapshots (owner's
@@ -1607,8 +1605,6 @@ def christmas_countdown(day: date) -> tuple[str, str] | None:
 
 #: How long the fire plays, in seconds.
 FIRE_SECONDS = 12.0
-#: The tree eggs come this many times less often than the fly-bys at the same setting.
-TREE_EGG_GAP_FACTOR = 3
 #: (kind, weight of the pick, seconds it plays): the fire is one in ten.
 TREE_EGGS = (("quote", 6, 6.0), ("squirrel", 3, 5.0), ("fire", 1, FIRE_SECONDS))
 #: The countdown's two lines, replaced for the quote's few seconds.
