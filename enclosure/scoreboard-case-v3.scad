@@ -304,25 +304,26 @@ sensor_x = spk_xs[sensor_panel] - speaker_hole_d / 2 - sensor_grille_gap - senso
 assert(min([for (pd = pads) if (pd[1] == "bottom") abs(pd[0] - sensor_x)]) >= pad_w / 2 + sensor_half,
        "light sensor rails would hit a bottom magnet pad");
 
-// ---- power-cord clips (one per panel, on the "top" wall = the real bottom when mounted) ----
-// A long U standing off the wall with its opening toward the wall: one arm is fused to the wall, the base stands
-// cord_clip_depth off it, and the other arm comes back toward the wall but stops short, leaving an entry slot of
-// cord_clip_slot between its end and the wall. The 4-wire bundle (2 red, 2 black) that plugs into the panel is
-// pushed in through that slot and sits in the channel between the arms, resting on the wall. The channel runs front
-// to back (along z) so the arms are vertical walls when the case prints flat: no supports. Sizes are a guess at a
-// 4-wire bundle; measure the real one and adjust.
-cord_clip_x     = 100;  // left edge of the clip, from the inside of the panel's own end wall (clear of the magnet pads)
-cord_clip_z     = wall + 4;  // where along the depth it starts, from the back wall's inside face
-cord_clip_len   = 30;   // channel length (front to back)
-cord_clip_gap   = 11;   // channel width between the arms: the bundle lies in it
-cord_clip_depth = 24;   // how far the base stands off the wall (the "long" of the U)
-cord_clip_slot  = 8;    // entry slot between the free arm's end and the wall
-cord_clip_t     = 2;    // arm / base thickness
-cord_clip_xs    = [for (p = [0 : panel_count - 1]) wall + p * (panel_w + panel_gap) + cord_clip_x];
-cord_clip_w     = cord_clip_gap + 2 * cord_clip_t;
-assert(min([for (x = cord_clip_xs) for (pd = pads) if (pd[1] == "top") abs(x + cord_clip_w / 2 - pd[0])])
-           >= pad_w / 2 + cord_clip_w / 2 + 1,
+// ---- power-cord clips (one per panel, on the "top" wall = the wall with the panel magnet pads) ----
+// A long U on that wall with its opening toward the BACK wall (where the label text is), so the cord slips in from
+// the back: the wall itself is one side of the U, a second arm runs parallel to it cord_clip_gap away, and a base at
+// the front joins them. The 4-wire bundle (2 red, 2 black) that plugs into the panel lies along the wall between the
+// wall and that arm (the cord runs along x) and is held by the base. The arm starts cord_clip_back_gap in front of the
+// back wall, so there is room to slip the cord in. Printed back face down, that arm hangs in the air for its first
+// cord_clip_back_gap mm: print with supports under it (or tree supports). Sizes are a guess at a 4-wire bundle;
+// measure the real one and adjust.
+cord_clip_x        = 96;   // left end, from the inside of the panel's own end wall (clear of the magnet pads)
+cord_clip_len      = 26;   // length along the wall (the cord runs through this way)
+cord_clip_gap      = 11;   // space between the wall and the arm: the bundle lies in it
+cord_clip_back_gap = 10;   // how far in front of the back wall's inside face the U starts: the cord slips in here
+cord_clip_arm      = 20;   // how far the arm and wall run toward the front from there ("long" U)
+cord_clip_t        = 2;    // arm / base thickness
+cord_clip_xs       = [for (p = [0 : panel_count - 1]) wall + p * (panel_w + panel_gap) + cord_clip_x];
+assert(min([for (x = cord_clip_xs) for (pd = pads) if (pd[1] == "top") abs(x + cord_clip_len / 2 - pd[0])])
+           >= pad_w / 2 + cord_clip_len / 2 + 1,
        "a cord clip would hit a top magnet pad; change cord_clip_x");
+assert(wall + cord_clip_back_gap + cord_clip_arm <= mag_face_z - 1,
+       "a cord clip would reach the panel magnets");
 
 // ---- modules ------------------------------------------------------------------------
 module shell() {
@@ -531,16 +532,15 @@ module version_label() {
 }
 
 module cord_clip(x0) {
-    // 2D section in (x, y), y measured from the inside face of the top wall (negative = into the case).
-    translate([x0, outer_h - wall, cord_clip_z])
-        linear_extrude(height = cord_clip_len) union() {
-            translate([0, -(cord_clip_depth + cord_clip_t)])   // outer arm, fused to the wall
-                square([cord_clip_t, cord_clip_depth + cord_clip_t + 0.01]);
-            translate([0, -(cord_clip_depth + cord_clip_t)])   // base
-                square([cord_clip_w, cord_clip_t]);
-            translate([cord_clip_t + cord_clip_gap, -(cord_clip_depth + cord_clip_t)])  // free arm, stops short of the wall
-                square([cord_clip_t, cord_clip_depth + cord_clip_t - cord_clip_slot]);
-        }
+    y_in = outer_h - wall;                          // the top wall's inside face; the case interior is at lower y
+    z_a  = wall + cord_clip_back_gap;               // the open (back) end of the U
+    z_b  = z_a + cord_clip_arm;                     // the front end, where the base is
+    // the arm, parallel to the wall
+    translate([x0, y_in - cord_clip_gap - cord_clip_t, z_a])
+        cube([cord_clip_len, cord_clip_t, cord_clip_arm]);
+    // the base joining the arm to the wall
+    translate([x0, y_in - cord_clip_gap - cord_clip_t, z_b - cord_clip_t])
+        cube([cord_clip_len, cord_clip_gap + cord_clip_t + 0.01, cord_clip_t]);
 }
 
 module body() {
