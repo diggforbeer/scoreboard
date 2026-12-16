@@ -33,6 +33,7 @@ What changed from v2:
   between, RJ45 16 x 14mm) with 0.9mm of clearance all round. An external USB speaker can plug straight in. The board sits 5mm
   off the floor (the 3.5mm audio jack overhangs its bottom edge ~3mm).
   Standoffs are cones (16mm base, 9mm top, 12mm tall) so they don't snap off. The port openings and the push button sit on the board, so they follow the standoff height (`pi_lift`); the Pi 3B+ file still has the 6mm standoffs.
+- **Power-cord clips.** One long U per panel on the "top" wall (the real bottom when mounted), lying along the wall between two magnet pads: its base is fused to the wall, one arm is the wall, the other runs parallel to it with a small lip. The 4-wire panel power lead lies in the channel and goes in from the open end. The channel runs front to back so it prints without supports. Sizes (`cord_clip_*`) are a guess at the bundle; measure it and adjust.
   Tilted vent slits through the back wall behind it (#49). With the Pi on
   the left the board is turned 180 degrees (ports facing the left wall), so
   its GPIO header edge is at the bottom of the case and the HDMI/audio edge
