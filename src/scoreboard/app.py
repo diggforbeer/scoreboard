@@ -55,14 +55,12 @@ from .display.fonts import FontSet
 from .display.holiday import (
     CORNER_SCENES,
     GRINCH_EGG_KINDS,
-    GRINCH_GAP_FACTOR,
     GRINCH_MAX_STEP,
     GRINCH_WIDTH,
     HOLIDAYS,
     NO_OVERLAY_SCENES,
     THANKSGIVING_DAY_LINES,
     THEFT_LOOT,
-    TREE_EGG_GAP_FACTOR,
     TREE_EGGS,
     TURKEY_RUN_SECONDS,
     Holiday,
@@ -1066,7 +1064,7 @@ class ScoreboardApp:
     def _grinch_egg(self, scene: Scene | None = None, kind: str = "presents") -> float | None:
         """The Grinch's age (seconds into his run) while he is stealing something of ``kind``.
 
-        Paced like the tree eggs, stretched ``GRINCH_GAP_FACTOR``: the timer counts from the first
+        Paced like the tree eggs, by the ``flyby_frequency`` gap: the timer counts from the first
         draw of a Christmas scene he can rob; a run starts the first time one is drawn once due,
         and what he takes is whatever that scene offers (``_grinch_scene_kind``). The run only
         advances while a scene of its own kind is drawn (a slice of at most ``GRINCH_MAX_STEP``
@@ -1120,12 +1118,12 @@ class ScoreboardApp:
         return grinch_moving(age, width, stops)
 
     def _grinch_gap(self) -> float:
-        """Seconds to the next heist: the turkey's gap, stretched by ``GRINCH_GAP_FACTOR``."""
-        return self._turkey_gap() * GRINCH_GAP_FACTOR
+        """Seconds to the next heist: the fly-by frequency's gap, as for the turkey."""
+        return self._turkey_gap()
 
     def _tree_gap(self) -> float:
-        """Seconds to the next tree egg: the turkey's gap, stretched by ``TREE_EGG_GAP_FACTOR``."""
-        return self._turkey_gap() * TREE_EGG_GAP_FACTOR
+        """Seconds to the next tree egg: the fly-by frequency's gap, as for the turkey."""
+        return self._turkey_gap()
 
     def _start_demo_penalty(self, step: DemoStep) -> None:
         """Start a step's penalty screen as the step starts."""

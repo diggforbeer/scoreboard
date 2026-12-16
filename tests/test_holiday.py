@@ -988,15 +988,12 @@ def _tree_app(holiday_app, frequency="occasional"):
 
 
 @pytest.mark.parametrize("frequency", ["rare", "occasional", "frequent"])
-def test_tree_eggs_follow_the_holiday_frequency_but_less_often(holiday_app, frequency):
+def test_tree_eggs_follow_the_holiday_frequency(holiday_app, frequency):
     from scoreboard.config import FLYBY_FREQUENCIES
-    from scoreboard.display.holiday import TREE_EGG_GAP_FACTOR, TREE_EGGS
+    from scoreboard.display.holiday import TREE_EGGS
 
     app, src = _tree_app(holiday_app, frequency)
-    shortest, longest = (
-        m * 60 * TREE_EGG_GAP_FACTOR for m in FLYBY_FREQUENCIES[frequency].gap_minutes
-    )
-    assert TREE_EGG_GAP_FACTOR > 1, "rarer than the fly-bys"
+    shortest, longest = (m * 60 for m in FLYBY_FREQUENCIES[frequency].gap_minutes)
     assert app._tree_egg() is None, "nothing the moment the screen first appears"
     gap = app._tree_next_at - src.monotonic()
     assert shortest <= gap <= longest
@@ -1294,15 +1291,12 @@ def test_without_a_heist_the_christmas_corners_are_unchanged():
     assert a.pixels == b.pixels
 
 
-def test_the_grinch_follows_the_holiday_frequency_but_less_often(holiday_app):
+def test_the_grinch_follows_the_holiday_frequency(holiday_app):
     from scoreboard.config import FLYBY_FREQUENCIES
-    from scoreboard.display.holiday import GRINCH_GAP_FACTOR, grinch_seconds
+    from scoreboard.display.holiday import grinch_seconds
 
     app, src = _clock_app(holiday_app)
-    shortest, longest = (
-        m * 60 * GRINCH_GAP_FACTOR for m in FLYBY_FREQUENCIES["occasional"].gap_minutes
-    )
-    assert GRINCH_GAP_FACTOR > 1, "rarer than the fly-bys"
+    shortest, longest = (m * 60 for m in FLYBY_FREQUENCIES["occasional"].gap_minutes)
     assert app._grinch_egg() is None, "nothing the moment the clock first appears"
     gap = app._grinch_next_at - src.monotonic()
     assert shortest <= gap <= longest
