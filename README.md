@@ -64,6 +64,7 @@
 | src/scoreboard/display/software.py                |       78 |        3 |     96% | 79, 90-91 |
 | src/scoreboard/display/streaker.py                |       35 |        0 |    100% |           |
 | src/scoreboard/display/teams.py                   |       16 |        0 |    100% |           |
+| src/scoreboard/ed25519.py                         |       50 |        4 |     92% |21, 24, 29, 73 |
 | src/scoreboard/eggs.py                            |       53 |        2 |     96% |   84, 147 |
 | src/scoreboard/engine.py                          |       34 |        1 |     97% |        74 |
 | src/scoreboard/events.py                          |       55 |        0 |    100% |           |
@@ -117,10 +118,11 @@
 | src/scoreboard/setup\_server.py                   |      134 |        1 |     99% |       409 |
 | src/scoreboard/stocks.py                          |      206 |        5 |     98% |104, 221, 309, 337-338 |
 | src/scoreboard/tiles.py                           |       88 |        0 |    100% |           |
-| src/scoreboard/updater.py                         |      315 |       31 |     90% |123-124, 142, 162, 180-184, 188-193, 259-261, 285, 321-326, 330-336, 347, 470-471, 473, 504, 508 |
+| src/scoreboard/update\_key.py                     |        1 |        0 |    100% |           |
+| src/scoreboard/updater.py                         |      338 |       36 |     89% |124-125, 143, 163, 181-185, 189-191, 203-204, 222-227, 293-295, 319, 355-360, 364-370, 381, 504-505, 507, 538, 542 |
 | src/scoreboard/wifi.py                            |      140 |      109 |     22% |73-75, 94-142, 154-165, 169-171, 176-179, 183-185, 193-195, 203-213, 217-224, 228-240, 250-254, 261-265, 276-288, 292-296 |
 | src/scoreboard/wifi\_join.py                      |       86 |        7 |     92% |112-114, 117-118, 201-202 |
-| **TOTAL**                                         | **19009** |  **553** | **97%** |           |
+| **TOTAL**                                         | **19083** |  **562** | **97%** |           |
 
 
 ## Setup coverage badge
