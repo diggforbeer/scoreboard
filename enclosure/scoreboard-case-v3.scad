@@ -305,23 +305,24 @@ assert(min([for (pd = pads) if (pd[1] == "bottom") abs(pd[0] - sensor_x)]) >= pa
        "light sensor rails would hit a bottom magnet pad");
 
 // ---- power-cord clips (one per panel, on the "top" wall = the real bottom when mounted) ----
-// A long U lying along the wall: its base is fused to the wall and stands cord_clip_gap + 2 * t off it, one arm
-// is the wall itself, the other arm runs parallel to the wall, cord_clip_arm long, with a small lip at its free end.
-// The 4-wire bundle (2 red, 2 black) that plugs into the panel lies in the channel between the wall and that arm
-// and goes in from the open end sideways (the lip keeps it from walking out). The channel runs front to back (along z)
-// so the arms are vertical walls when the case prints flat: no supports. Sizes are a guess at a 4-wire bundle;
-// measure the real one and adjust.
-cord_clip_x     = 92;   // left end (the base), from the inside of the panel's own end wall; the arm runs right, clear of the pads
+// A long U standing off the wall with its opening toward the wall: one arm is fused to the wall, the base stands
+// cord_clip_depth off it, and the other arm comes back toward the wall but stops short, leaving an entry slot of
+// cord_clip_slot between its end and the wall. The 4-wire bundle (2 red, 2 black) that plugs into the panel is
+// pushed in through that slot and sits in the channel between the arms, resting on the wall. The channel runs front
+// to back (along z) so the arms are vertical walls when the case prints flat: no supports. Sizes are a guess at a
+// 4-wire bundle; measure the real one and adjust.
+cord_clip_x     = 100;  // left edge of the clip, from the inside of the panel's own end wall (clear of the magnet pads)
 cord_clip_z     = wall + 4;  // where along the depth it starts, from the back wall's inside face
 cord_clip_len   = 30;   // channel length (front to back)
-cord_clip_gap   = 10;   // channel height: the bundle lies between the wall and the arm
-cord_clip_arm   = 38;   // how long the U is (along the wall)
-cord_clip_lip   = 3;    // the arm's end turns this far back toward the wall; the opening is gap - lip
+cord_clip_gap   = 11;   // channel width between the arms: the bundle lies in it
+cord_clip_depth = 24;   // how far the base stands off the wall (the "long" of the U)
+cord_clip_slot  = 8;    // entry slot between the free arm's end and the wall
 cord_clip_t     = 2;    // arm / base thickness
 cord_clip_xs    = [for (p = [0 : panel_count - 1]) wall + p * (panel_w + panel_gap) + cord_clip_x];
-assert(min([for (x = cord_clip_xs) for (pd = pads) if (pd[1] == "top" && pd[0] > x - 1) pd[0] - pad_w / 2 - (x + cord_clip_arm)])
-           >= 1,
-       "a cord clip would hit a top magnet pad; change cord_clip_x / cord_clip_arm");
+cord_clip_w     = cord_clip_gap + 2 * cord_clip_t;
+assert(min([for (x = cord_clip_xs) for (pd = pads) if (pd[1] == "top") abs(x + cord_clip_w / 2 - pd[0])])
+           >= pad_w / 2 + cord_clip_w / 2 + 1,
+       "a cord clip would hit a top magnet pad; change cord_clip_x");
 
 // ---- modules ------------------------------------------------------------------------
 module shell() {
@@ -533,12 +534,12 @@ module cord_clip(x0) {
     // 2D section in (x, y), y measured from the inside face of the top wall (negative = into the case).
     translate([x0, outer_h - wall, cord_clip_z])
         linear_extrude(height = cord_clip_len) union() {
-            translate([0, -(cord_clip_gap + cord_clip_t)])               // base, fused to the wall
-                square([cord_clip_t, cord_clip_gap + cord_clip_t + 0.01]);
-            translate([0, -(cord_clip_gap + cord_clip_t)])               // the arm parallel to the wall
-                square([cord_clip_arm, cord_clip_t]);
-            translate([cord_clip_arm - cord_clip_t, -(cord_clip_gap + cord_clip_t)])  // lip at its free end
-                square([cord_clip_t, cord_clip_t + cord_clip_lip]);
+            translate([0, -(cord_clip_depth + cord_clip_t)])   // outer arm, fused to the wall
+                square([cord_clip_t, cord_clip_depth + cord_clip_t + 0.01]);
+            translate([0, -(cord_clip_depth + cord_clip_t)])   // base
+                square([cord_clip_w, cord_clip_t]);
+            translate([cord_clip_t + cord_clip_gap, -(cord_clip_depth + cord_clip_t)])  // free arm, stops short of the wall
+                square([cord_clip_t, cord_clip_depth + cord_clip_t - cord_clip_slot]);
         }
 }
 
