@@ -224,7 +224,61 @@ def test_cli_check_force_ignores_disabled_setting(env, monkeypatch):
     assert called
 
 
+def _due_state(**over):
+    state = {"available": True, "applicable": True, "branch": "main", "latest": "v2026.12.15"}
+    return {**state, **over}
+
+
+def test_auto_apply_due_only_overnight_for_a_clean_stable_update():
+    from datetime import datetime
+
+    night, day = datetime(2026, 12, 15, 3, 10), datetime(2026, 12, 15, 19, 0)
+    assert updater.auto_apply_due(_due_state(), night) is True
+    assert updater.auto_apply_due(_due_state(), day) is False
+    assert updater.auto_apply_due(_due_state(), datetime(2026, 12, 15, 6, 0)) is False
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"branch": "football"},
+        {"failed_tag": "v2026.12.15"},
+        {"applicable": False},
+        {"available": False},
+        {"error": "Could not check for updates: x"},
+    ],
+)
+def test_auto_apply_not_due_when(over):
+    from datetime import datetime
+
+    assert updater.auto_apply_due(_due_state(**over), datetime(2026, 12, 15, 3, 0)) is False
+
+
+def test_a_failed_install_is_remembered_so_it_is_not_retried(env):
+    state = {"latest": "v9"}
+    updater._record(state, "rolled_back", "x")
+    assert updater.read_state()["failed_tag"] == "v9"
+
+
+def test_cli_hourly_check_starts_apply_only_when_auto_apply_is_on(env, monkeypatch, tmp_path):
+    started = []
+    monkeypatch.setattr(updater, "check", lambda *a: _due_state())
+    monkeypatch.setattr(updater, "auto_apply_due", lambda s: True)
+    monkeypatch.setattr(updater, "_systemctl", lambda *a: started.append(a) or True)
+    cfg = tmp_path / "scoreboard.toml"
+    cfg.write_text("[update]\nauto_apply = false\n")
+    assert updater.main(["check", "--config", str(cfg)]) == 0
+    assert started == []
+    cfg.write_text("[update]\nauto_apply = true\n")
+    updater.main(["check", "--config", str(cfg)])
+    assert started == [("start", "--no-block", updater.APPLY_UNIT)]
+    started.clear()
+    updater.main(["check", "--force", "--config", str(cfg)])  # the admin button never installs
+    assert started == []
+
+
 def test_update_config_defaults_on():
+    assert Settings().update.auto_apply is False
     assert Settings().update.enabled is True
     assert Settings.from_dict({"update": {"enabled": False}}).update.enabled is False
 

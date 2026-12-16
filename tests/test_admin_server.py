@@ -464,6 +464,7 @@ def test_sends_the_current_update_config_on_connect(app_dir, config_path, state_
             "last_apply": "",
             "image_changes": None,
             "branch": "main",
+            "auto_apply": False,
             "channels": ["main"],
         },
     }
@@ -2370,6 +2371,19 @@ def test_save_update_branch_writes_the_file_and_reports_it(app_dir, config_path)
     assert json.loads(saved) == {"type": "saved", "section": "update"}
     assert json.loads(config)["data"]["branch"] == "football"
     assert 'branch = "football"' in config_path.read_text()
+
+
+def test_save_update_auto_apply_writes_the_file_and_reports_it(app_dir, config_path):
+    async def scenario(client):
+        await _skip_initial(client)
+        await client.send(
+            json.dumps({"type": "save", "section": "update", "data": {"auto_apply": True}})
+        )
+        return await client.recv(), await client.recv()
+
+    _saved, config = asyncio.run(_serve_and_run(scenario))
+    assert json.loads(config)["data"]["auto_apply"] is True
+    assert "auto_apply = true" in config_path.read_text()
 
 
 def test_save_update_branch_rejects_a_path_like_name(app_dir, config_path):

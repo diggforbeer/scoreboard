@@ -15,6 +15,11 @@ directory and restart the service". Two deliberately separate steps:
   and if it doesn't the previous tree is renamed back and the service
   restarted again.
 
+With ``[update] auto_apply`` on, the hourly ``check`` also starts ``apply`` --
+but only for the stable channel, only overnight (``AUTO_APPLY_HOURS``, the
+restart blanks the panel for ~20 s), and never for a tag that already rolled
+back on this board. Otherwise ``apply`` is only ever the admin page's button.
+
 Both run as their own systemd oneshot units, not inside the app: an apply
 restarts ``scoreboard.service``, which would kill it if it were running
 as a thread of the app. Stdlib only, so it needs nothing beyond the base
@@ -89,6 +94,9 @@ SERVICE = "scoreboard.service"
 HEALTH_SECONDS = float(os.environ.get("SCOREBOARD_UPDATE_HEALTH_SECONDS", "20"))
 HEALTH_POLL_SECONDS = float(os.environ.get("SCOREBOARD_UPDATE_HEALTH_POLL", "1"))
 HTTP_TIMEOUT = 30
+#: Local hours (start inclusive, end exclusive) in which an automatic install may start.
+AUTO_APPLY_HOURS = (2, 6)
+APPLY_UNIT = "scoreboard-update-apply.service"
 
 #: ``v2026.11.12``, ``v2026.11.12.3`` and, for a branch channel (#341),
 #: ``v2026.11.12.3-football``: the branch name rides after a hyphen.
@@ -354,6 +362,8 @@ def _extract(bundle: Path, dest: Path) -> None:
 
 
 def _record(state: dict[str, Any], outcome: str, detail: str) -> None:
+    if outcome in ("failed", "rolled_back") and state.get("latest"):
+        state["failed_tag"] = state["latest"]  # auto-apply must not retry this one every night
     state["last_apply"] = {"outcome": outcome, "detail": detail, "at": _now()}
     _write_state(state)
 
@@ -412,6 +422,7 @@ def apply() -> bool:
         log.info("%s is running %s", SERVICE, tag)
         shutil.rmtree(prev_dir, ignore_errors=True)
         shutil.rmtree(prev_admin, ignore_errors=True)
+        state.pop("failed_tag", None)
         state.update(
             installed=tag,
             available=False,
@@ -437,6 +448,33 @@ def apply() -> bool:
     return False
 
 
+def auto_apply_due(state: dict[str, Any], now: datetime | None = None) -> bool:
+    """Should the hourly check go on to install what it found?"""
+    now = now or datetime.now()
+    if not (state.get("available") and state.get("applicable")) or state.get("error"):
+        return False
+    if state.get("branch") != STABLE_BRANCH:
+        return False  # a branch's test builds are only ever installed on purpose
+    if state.get("failed_tag") == state.get("latest"):
+        return False
+    return AUTO_APPLY_HOURS[0] <= now.hour < AUTO_APPLY_HOURS[1]
+
+
+def maybe_auto_apply(state: dict[str, Any], config_path: str | None = None) -> bool:
+    """Start the apply unit if ``[update] auto_apply`` is on and it is the right time."""
+    try:
+        from .config import Settings
+
+        if not Settings.load(config_path).update.auto_apply:
+            return False
+    except Exception:  # a broken config must not start an install
+        return False
+    if not auto_apply_due(state):
+        return False
+    log.info("auto_apply: installing %s", state.get("latest"))
+    return _systemctl("start", "--no-block", APPLY_UNIT)
+
+
 # -- CLI -----------------------------------------------------------------
 
 
@@ -457,7 +495,12 @@ def main(argv: list[str] | None = None) -> int:
                 log.info("Update checks are disabled ([update] enabled = false)")
                 return 0
         branch = args.branch or configured_branch(args.config)
-        return 0 if not check(branch).get("error") else 1
+        state = check(branch)
+        if not args.force and not state.get("error"):
+            maybe_auto_apply(
+                state, args.config
+            )  # the hourly timer only; a button press never installs
+        return 0 if not state.get("error") else 1
     return 0 if apply() else 1
 
 
