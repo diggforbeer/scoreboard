@@ -804,6 +804,7 @@ def _update_payload(settings: Settings | None = None) -> dict[str, object]:
             # Which branch's releases this board follows, and the branches
             # the last check saw releases for (#341).
             "branch": settings.update.branch,
+            "auto_apply": settings.update.auto_apply,
             "channels": state.get("channels") or [updater.STABLE_BRANCH],
         },
     }
@@ -2010,12 +2011,17 @@ def _coerce_dates(data: object) -> list[dict[str, object]]:
 
 
 def _coerce_update(data: object) -> dict[str, object]:
-    values = _coerce_scalar_fields(data, {"branch": _FieldSpec("str")})
+    values = _coerce_scalar_fields(
+        data, {"branch": _FieldSpec("str"), "auto_apply": _FieldSpec("bool")}
+    )
     branch = str(values.get("branch", "")).strip().lower()
     if "branch" in values and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", branch):
         msg = "lower-case letters, digits and hyphens only"
         raise ValueError(json.dumps({"branch": msg}))
-    return {"branch": branch} if branch else {}
+    out: dict[str, object] = {"branch": branch} if branch else {}
+    if "auto_apply" in values:
+        out["auto_apply"] = values["auto_apply"]
+    return out
 
 
 def _coerce_status(data: object) -> dict[str, object]:

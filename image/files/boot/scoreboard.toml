@@ -242,11 +242,15 @@ hostname = ""
 local_alias = true
 
 [update]
-# Once a day the board asks GitHub Releases whether a newer version exists
-# and says so on the status page. It never installs anything by itself --
-# that is the "Install" button there. The status page also has a button to
-# check on demand. Set enabled = false to stop the daily check.
+# Every hour the board asks GitHub Releases whether a newer version exists
+# and says so on the status page. By default it never installs anything by
+# itself -- that is the "Install" button there. The status page also has a
+# button to check on demand. Set enabled = false to stop the hourly check.
 enabled = true
+# Install a newer stable release by itself, between 02:00 and 06:00 (the
+# restart blanks the panel for about 20 seconds). Never applies to test
+# builds from another branch. Also a switch on the admin page.
+auto_apply = false
 
 [wifi_setup]
 # The setup page served while the board's own first-boot WiFi access point
