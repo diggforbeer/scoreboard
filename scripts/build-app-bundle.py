@@ -18,9 +18,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,9 +60,46 @@ def build(version: str, out: Path, admin_dist: Path = ROOT / "frontend/dist") ->
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
+def sign(out: Path, key_pem: str) -> None:
+    """Write ``manifest.json.sig`` (hex Ed25519 over the manifest's exact bytes) with openssl.
+
+    The board verifies it against ``scoreboard/update_key.py`` before trusting the
+    manifest's sha256, so a tampered release can't get code onto the board.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        key = Path(tmp) / "key.pem"
+        key.write_text(key_pem if key_pem.endswith("\n") else key_pem + "\n")
+        key.chmod(0o600)
+        raw = subprocess.run(
+            [
+                "openssl",
+                "pkeyutl",
+                "-sign",
+                "-inkey",
+                str(key),
+                "-rawin",
+                "-in",
+                str(out / "manifest.json"),
+            ],
+            check=True,
+            capture_output=True,
+        ).stdout
+    (out / "manifest.json.sig").write_text(raw.hex() + "\n")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", type=Path, default=Path("dist"))
+    parser.add_argument(
+        "--require-signature",
+        action="store_true",
+        help="sign the manifest with the UPDATE_SIGNING_KEY env var (PEM); fail if it is unset",
+    )
     args = parser.parse_args()
     build(args.version, args.out)
+    key = os.environ.get("UPDATE_SIGNING_KEY", "")
+    if key.strip():
+        sign(args.out, key)
+    elif args.require_signature:
+        raise SystemExit("UPDATE_SIGNING_KEY is not set; refusing to build an unsigned release")

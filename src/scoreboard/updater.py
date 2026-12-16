@@ -90,6 +90,7 @@ STABLE_BRANCH = "main"
 ADMIN_DIR = Path(os.environ.get("SCOREBOARD_ADMIN_DIR", "/usr/share/scoreboard/admin"))
 BUNDLE_ASSET = "scoreboard-app.tar.gz"
 MANIFEST_ASSET = "manifest.json"
+SIGNATURE_ASSET = "manifest.json.sig"
 SERVICE = "scoreboard.service"
 HEALTH_SECONDS = float(os.environ.get("SCOREBOARD_UPDATE_HEALTH_SECONDS", "20"))
 HEALTH_POLL_SECONDS = float(os.environ.get("SCOREBOARD_UPDATE_HEALTH_POLL", "1"))
@@ -182,6 +183,39 @@ def _fetch_json(url: str) -> Any:
     )
     with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
         return json.load(response)
+
+
+def _fetch_bytes(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "scoreboard"})
+    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
+        return response.read()
+
+
+def verify_manifest(raw: bytes, signature_hex: str) -> bool:
+    """Is ``raw`` (the manifest's exact bytes) signed by the release key baked into this app?"""
+    from . import ed25519
+    from .update_key import PUBLIC_KEY_HEX
+
+    try:
+        return ed25519.verify(
+            bytes.fromhex(PUBLIC_KEY_HEX), raw, bytes.fromhex(signature_hex.strip())
+        )
+    except ValueError:
+        return False
+
+
+def _fetch_manifest(assets: dict[str, str], tag: str) -> dict[str, Any]:
+    """The release's manifest, but only if it is signed by our release key and is for ``tag``."""
+    if SIGNATURE_ASSET not in assets:
+        raise ValueError("this release is not signed, so it will not be installed")
+    raw = _fetch_bytes(assets[MANIFEST_ASSET])
+    signature = _fetch_bytes(assets[SIGNATURE_ASSET]).decode("ascii", "replace")
+    if not verify_manifest(raw, signature):
+        raise ValueError("the release's signature does not match; refusing it")
+    manifest = json.loads(raw)
+    if not isinstance(manifest, dict) or manifest.get("version") != tag:
+        raise ValueError("the signed manifest is for a different release; refusing it")
+    return manifest
 
 
 def _download(url: str, dest: Path) -> None:
@@ -295,7 +329,7 @@ def check(branch: str | None = None) -> dict[str, Any]:
         elif BUNDLE_ASSET not in assets or MANIFEST_ASSET not in assets:
             state["reason"] = "This release has no app bundle (reflash to update)"
         else:
-            manifest = _fetch_json(assets[MANIFEST_ASSET])
+            manifest = _fetch_manifest(assets, tag)
             state["available"] = True
             state["image_changes"] = image_changes(manifest.get("image"))
             if not _drivers_match(str(manifest.get("driver_commit", ""))):
