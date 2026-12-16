@@ -28,6 +28,19 @@ def env(tmp_path, monkeypatch):
     return app
 
 
+_REAL_FETCH_MANIFEST = updater._fetch_manifest
+
+
+@pytest.fixture(autouse=True)
+def _unsigned_fixtures(monkeypatch):
+    """Most tests fake the release listing without signatures; signing has its own tests below."""
+    monkeypatch.setattr(
+        updater,
+        "_fetch_manifest",
+        lambda assets, tag: updater._fetch_json(assets[updater.MANIFEST_ASSET]),
+    )
+
+
 def _bundle(files: dict[str, str]) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
@@ -635,3 +648,83 @@ def test_check_on_a_branch_offers_the_highest_version(env, monkeypatch):
     state = updater.check("football")
     assert state["latest"] == "v2026.11.13.21-football"
     assert state["bundle_url"] == "http://b/v2026.11.13.21-football/bundle"
+
+
+# -- signed manifests ------------------------------------------------------
+
+
+def _signed_world(monkeypatch, tmp_path, *, tamper=False, version="v2026.12.20", sign=True):
+    """A real manifest signed with a throwaway key; the board is told to trust that key."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("openssl"):
+        pytest.skip("openssl not installed")
+    key = tmp_path / "k.pem"
+    subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", str(key)], check=True)
+    pub = subprocess.run(
+        ["openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER"],
+        check=True,
+        capture_output=True,
+    ).stdout[-32:]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": version, "sha256": "x"}))
+    mod = _load_script("build-app-bundle.py")
+    mod.sign(tmp_path, key.read_text())
+    raw = manifest.read_bytes() + (b" " if tamper else b"")
+    sig = (tmp_path / "manifest.json.sig").read_bytes()
+    from scoreboard import update_key
+
+    monkeypatch.setattr(update_key, "PUBLIC_KEY_HEX", pub.hex())
+    monkeypatch.setattr(
+        updater, "_fetch_bytes", lambda url: raw if url.endswith("manifest.json") else sig
+    )
+    assets = {updater.MANIFEST_ASSET: "http://b/manifest.json"}
+    if sign:
+        assets[updater.SIGNATURE_ASSET] = "http://b/manifest.json.sig"
+    return assets
+
+
+def test_signed_manifest_is_accepted(monkeypatch, tmp_path):
+    assets = _signed_world(monkeypatch, tmp_path)
+    assert _REAL_FETCH_MANIFEST(assets, "v2026.12.20")["sha256"] == "x"
+
+
+def test_tampered_manifest_is_refused(monkeypatch, tmp_path):
+    assets = _signed_world(monkeypatch, tmp_path, tamper=True)
+    with pytest.raises(ValueError, match="signature"):
+        _REAL_FETCH_MANIFEST(assets, "v2026.12.20")
+
+
+def test_unsigned_release_is_refused(monkeypatch, tmp_path):
+    assets = _signed_world(monkeypatch, tmp_path, sign=False)
+    with pytest.raises(ValueError, match="not signed"):
+        _REAL_FETCH_MANIFEST(assets, "v2026.12.20")
+
+
+def test_a_signed_manifest_for_another_release_is_refused(monkeypatch, tmp_path):
+    assets = _signed_world(monkeypatch, tmp_path)
+    with pytest.raises(ValueError, match="different release"):
+        _REAL_FETCH_MANIFEST(assets, "v2026.12.21")
+
+
+def test_ed25519_rfc8032_vector_and_rejections():
+    from scoreboard import ed25519
+
+    pub = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+    sig = bytes.fromhex(
+        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+        "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+    )
+    assert ed25519.verify(pub, b"", sig)
+    assert not ed25519.verify(pub, b"x", sig)
+    assert not ed25519.verify(pub, b"", sig[:-1] + bytes([sig[-1] ^ 1]))
+    assert not ed25519.verify(pub[:-1], b"", sig)
+
+
+def test_the_shipped_public_key_is_a_valid_point():
+    from scoreboard import ed25519
+    from scoreboard.update_key import PUBLIC_KEY_HEX
+
+    assert len(bytes.fromhex(PUBLIC_KEY_HEX)) == 32
+    assert ed25519._decode(bytes.fromhex(PUBLIC_KEY_HEX)) is not None

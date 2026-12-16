@@ -381,7 +381,9 @@ jobs:
       - name: Build app-update bundle
         if: startsWith(github.ref, 'refs/tags/v')
         working-directory: scoreboard
-        run: python3 scripts/build-app-bundle.py --version "${{ github.ref_name }}" --out dist
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: python3 scripts/build-app-bundle.py --version "${{ github.ref_name }}" --out dist --require-signature
 
       - name: Attach image to release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -391,6 +393,7 @@ jobs:
             deploy/*.xz
             scoreboard/dist/scoreboard-app.tar.gz
             scoreboard/dist/manifest.json
+            scoreboard/dist/manifest.json.sig
             deploy/*.sha256
           # append_body, not body-replaces-body: release.yml's `gh release
           # create --generate-notes` already wrote a "What's Changed" PR
