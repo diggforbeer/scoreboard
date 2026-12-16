@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for src/scoreboard/football/mode.py: 98%</title>
+    <title>Coverage for src/scoreboard/football/mode.py: 97%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>src<span class="sep">/</span>scoreboard<span class="sep">/</span>football<span class="sep">/</span>mode.py</b>:
-            <span class="pc_cov">98%</span>
+            <span class="pc_cov">97%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">626 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">614<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">12<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">609<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">17<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">4<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_7812c8feabf66f51_models_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-14 03:21 +0000
+            created at 2026-12-16 03:52 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -1114,11 +1114,11 @@
     <p class="run"><span class="n"><a id="t1032" href="#t1032">1032</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">in_rivalry_window</span><span class="op">(</span><span class="nam">utc</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1033" href="#t1033">1033</a></span><span class="t">            <span class="nam">self</span><span class="op">.</span><span class="nam">_rivalry_seen</span><span class="op">.</span><span class="nam">clear</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1034" href="#t1034">1034</a></span><span class="t">            <span class="key">return</span> <span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1035" href="#t1035">1035</a></span><span class="t">        <span class="nam">week</span> <span class="op">=</span> <span class="nam">snap</span><span class="op">.</span><span class="nam">idle</span><span class="op">.</span><span class="nam">week</span><span class="op">(</span><span class="nam">now</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1036" href="#t1036">1036</a></span><span class="t">        <span class="key">for</span> <span class="nam">game</span> <span class="key">in</span> <span class="op">(</span><span class="op">*</span><span class="nam">games</span><span class="op">,</span> <span class="op">*</span><span class="op">(</span><span class="nam">week</span><span class="op">.</span><span class="nam">games</span> <span class="key">if</span> <span class="nam">week</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">else</span> <span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1037" href="#t1037">1037</a></span><span class="t">            <span class="key">if</span> <span class="nam">game</span><span class="op">.</span><span class="nam">rivalry</span> <span class="key">and</span> <span class="nam">game</span><span class="op">.</span><span class="nam">is_final</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1038" href="#t1038">1038</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">_rivalry_seen</span><span class="op">[</span><span class="nam">game</span><span class="op">.</span><span class="nam">id</span><span class="op">]</span> <span class="op">=</span> <span class="nam">game</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1039" href="#t1039">1039</a></span><span class="t">        <span class="key">return</span> <span class="nam">tuple</span><span class="op">(</span><span class="nam">self</span><span class="op">.</span><span class="nam">_rivalry_seen</span><span class="op">.</span><span class="nam">values</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t1035" href="#t1035">1035</a></span><span class="t">        <span class="nam">week</span> <span class="op">=</span> <span class="nam">snap</span><span class="op">.</span><span class="nam">idle</span><span class="op">.</span><span class="nam">week</span><span class="op">(</span><span class="nam">now</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t1036" href="#t1036">1036</a></span><span class="t">        <span class="key">for</span> <span class="nam">game</span> <span class="key">in</span> <span class="op">(</span><span class="op">*</span><span class="nam">games</span><span class="op">,</span> <span class="op">*</span><span class="op">(</span><span class="nam">week</span><span class="op">.</span><span class="nam">games</span> <span class="key">if</span> <span class="nam">week</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">else</span> <span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t1037" href="#t1037">1037</a></span><span class="t">            <span class="key">if</span> <span class="nam">game</span><span class="op">.</span><span class="nam">rivalry</span> <span class="key">and</span> <span class="nam">game</span><span class="op">.</span><span class="nam">is_final</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t1038" href="#t1038">1038</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">_rivalry_seen</span><span class="op">[</span><span class="nam">game</span><span class="op">.</span><span class="nam">id</span><span class="op">]</span> <span class="op">=</span> <span class="nam">game</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t1039" href="#t1039">1039</a></span><span class="t">        <span class="key">return</span> <span class="nam">tuple</span><span class="op">(</span><span class="nam">self</span><span class="op">.</span><span class="nam">_rivalry_seen</span><span class="op">.</span><span class="nam">values</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1040" href="#t1040">1040</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1041" href="#t1041">1041</a></span><span class="t">    <span class="key">def</span> <span class="nam">_idle_scene</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t1042" href="#t1042">1042</a></span><span class="t">        <span class="nam">self</span><span class="op">,</span> <span class="nam">kind</span><span class="op">:</span> <span class="nam">str</span><span class="op">,</span> <span class="nam">games</span><span class="op">:</span> <span class="nam">Sequence</span><span class="op">[</span><span class="nam">FbGame</span><span class="op">]</span><span class="op">,</span> <span class="nam">snap</span><span class="op">:</span> <span class="nam">FeedSnapshot</span><span class="op">,</span> <span class="nam">now</span><span class="op">:</span> <span class="nam">float</span>&nbsp;</span><span class="r"></span></p>
@@ -1290,7 +1290,7 @@
             <a class="nav" href="z_7812c8feabf66f51_models_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-14 03:21 +0000
+            created at 2026-12-16 03:52 +0000
         </p>
     </div>
 </footer>
