@@ -903,6 +903,10 @@ present stacks plus snow. Snow falls only in a `SNOW_BAND` at each edge:
 the real panel can't report which pixels the clock text lit, so flakes
 can't weave around it, and they're slow enough (1.5-3 px/s) for the
 normal 2fps loop -- a month of snow never holds the fast loop on.
+On Christmas Eve from `SLEIGH_START_HOUR` (5pm local) to midnight the fly-by is `SLEIGH` (`Sleigh`:
+three reindeer, Rudolph leading, across the top, outlined in unlit LEDs so it reads over the clock)
+in place of the walking Santa, every `SLEIGH_GAP_SECONDS` (4-6 min) whatever `flyby_frequency` says
+(owner's call, 2026-12-24); not in demo mode or the rendered images.
 New Year's (#241, Dec 31-Jan 1, the one window that wraps the year) is
 the first mover that isn't a sprite crossing: `Fireworks` (staggered
 `Rocket`s that rise, then burst into an outer ring plus a lighter inner
@@ -1005,8 +1009,8 @@ fire; `display/holiday.py`, `ScoreboardApp._tree_egg()`, drawn by `Renderer.draw
 same family and the same rule: **never documented user-facing** (README.md, `screens.md`, demo
 mode, rendered images), by the owner's call; `test_holiday.py`'s fence tests pin it. They are paced like
 the turkey run below, by the owner's call (2026-12-03): one timer drawn from the Holiday Cheer
-**`flyby_frequency`** gap range, stretched `TREE_EGG_GAP_FACTOR` (3) times so they are rarer than the
-fly-bys (occasional: about an hour; rare: about three), started on the first draw of the tree once due;
+**`flyby_frequency`** gap range, the same gap as the fly-bys and the turkey (occasional: about 20 minutes; rare:
+about an hour; the owner found the first 3x-stretched pacing too rare, 2026-12-16), started on the first draw of the tree once due;
 `pick_tree_egg` then picks one of the three by weight (`TREE_EGGS`: quote 6, squirrel 3, fire 1, so
 the fire is one in ten), each playing for its own length. No setting of their own (the old fixed
 wall-clock roll, 1 in 120 / 240 / 1440 windows, is gone). Only the squirrel and the fire hold the fast animation loop (`_egg_animating`). Tests
@@ -1023,7 +1027,7 @@ so it is seen at that frequency even though the screen is only up part of the ti
 (shaking the lettering, blanking 4x5 patches of it, shedding feathers) and wanders back from the
 right; each patch heals at its own time. The lettering is *overdrawn* (black patches), not recorded,
 because the real binding's `DrawText` never reaches Python `SetPixel`. Skipped on a single 64px
-panel. Same fences and no-snapshots rule as the tree eggs, which now share this pacing (stretched, with a random pick).
+panel. Same fences and no-snapshots rule as the tree eggs, which share this pacing (with a random pick).
 
 The **Grinch** (owner's call, 2026-12-05) is the same family on the Christmas **clock** (and `no_games`),
 the screens that carry the corner present stacks: he walks in from the right, stands by each stack and
@@ -1032,8 +1036,8 @@ off left, and the corners stay bare for `GRINCH_BARE_SECONDS` before the present
 the run's age in `display/holiday.py` (`grinch_position`, `grinch_stolen`, `grinch_seconds(width)`,
 `draw_grinch`; `_draw_presents_and_snow(..., grinch_age=)` omits what he has taken); `HolidayOverlay.draw(...,
 grinch_age=)` swaps the christmas `corners` for it. Paced like the tree eggs (`ScoreboardApp._grinch_egg`):
-one timer from the `flyby_frequency` gap range, stretched `GRINCH_GAP_FACTOR` (3: about an hour at
-occasional), started the first time the clock is drawn once due, then a run of about 15 s. Unlike the tree
+one timer from the `flyby_frequency` gap range, unstretched (about 20 minutes at
+occasional; the old 3x factor was dropped 2026-12-16), started the first time the clock is drawn once due, then a run of about 15 s. Unlike the tree
 eggs the run **only advances while the clock is drawn** (at most `GRINCH_MAX_STEP` per frame), so a rotation
 that moves on mid-heist finds him carrying on when the clock returns; leaving the Christmas window forgets it.
 **He also steals off the scoreboard** (owner's call, 2026-12-05: "logo and final score are okay"): what he takes is

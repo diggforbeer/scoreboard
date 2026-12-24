@@ -1,5 +1,5 @@
 [Unit]
-Description=Check for a newer scoreboard release (daily)
+Description=Check for a newer scoreboard release (hourly)
 Documentation=https://github.com/diggforbeer/scoreboard
 After=network-online.target
 Wants=network-online.target
@@ -8,5 +8,5 @@ Wants=network-online.target
 Type=oneshot
 WorkingDirectory=/
 Environment=PYTHONPATH=/opt/scoreboard
-# Honours [update] enabled; only ever records "update available".
+# Honours [update] enabled; records "update available"; installs it only if [update] auto_apply is on.
 ExecStart=/usr/bin/python3 -m scoreboard.updater check --config /boot/firmware/scoreboard.toml

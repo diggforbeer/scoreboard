@@ -437,6 +437,8 @@ interface UpdateConfig {
   // The branch this board follows, and the branches the last check saw
   // releases for (#341). "main" is the stable channel.
   branch: string
+  // Install a newer stable release by itself, overnight.
+  auto_apply: boolean
   channels: string[]
 }
 
@@ -2011,6 +2013,11 @@ function App() {
     socketRef.current?.send(JSON.stringify({ type: 'update_check' }))
   }
 
+  function chooseAutoApply(on: boolean) {
+    setUpdateActionError(null)
+    if (!save('update', { auto_apply: on })) setUpdateActionError(NOT_CONNECTED_ERROR)
+  }
+
   function applyUpdate() {
     setUpdateActionError(null)
     if (socketRef.current?.readyState !== WebSocket.OPEN) {
@@ -3522,6 +3529,26 @@ function App() {
                     return to stable releases.
                   </div>
                 )}
+              </div>
+              <div className="form-check form-switch mb-2">
+                <input
+                  id="update-auto-apply"
+                  className="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  checked={update.auto_apply}
+                  onChange={(e) => chooseAutoApply(e.target.checked)}
+                  disabled={updatePhase !== 'idle'}
+                />
+                <label htmlFor="update-auto-apply" className="form-check-label">
+                  Install updates automatically
+                </label>
+                <div className="text-body-secondary small">
+                  Checks every hour. When a new stable release is found, it installs between 02:00
+                  and 06:00 (the panel goes dark for about 20 seconds) and rolls back by itself if
+                  it doesn't start. Test builds from other branches are never installed
+                  automatically.
+                </div>
               </div>
               {update.latest && <p className="mb-1">Latest release: {update.latest}</p>}
               {update.checked_at && (

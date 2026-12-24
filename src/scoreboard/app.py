@@ -55,14 +55,12 @@ from .display.fonts import FontSet
 from .display.holiday import (
     CORNER_SCENES,
     GRINCH_EGG_KINDS,
-    GRINCH_GAP_FACTOR,
     GRINCH_MAX_STEP,
     GRINCH_WIDTH,
     HOLIDAYS,
     NO_OVERLAY_SCENES,
     THANKSGIVING_DAY_LINES,
     THEFT_LOOT,
-    TREE_EGG_GAP_FACTOR,
     TREE_EGGS,
     TURKEY_RUN_SECONDS,
     Holiday,
@@ -73,6 +71,7 @@ from .display.holiday import (
     grinch_has_taken,
     grinch_moving,
     grinch_seconds,
+    is_sleigh_night,
     pick_tree_egg,
     thanksgiving_countdown,
     use_sport,
@@ -1066,7 +1065,7 @@ class ScoreboardApp:
     def _grinch_egg(self, scene: Scene | None = None, kind: str = "presents") -> float | None:
         """The Grinch's age (seconds into his run) while he is stealing something of ``kind``.
 
-        Paced like the tree eggs, stretched ``GRINCH_GAP_FACTOR``: the timer counts from the first
+        Paced like the tree eggs, by the ``flyby_frequency`` gap: the timer counts from the first
         draw of a Christmas scene he can rob; a run starts the first time one is drawn once due,
         and what he takes is whatever that scene offers (``_grinch_scene_kind``). The run only
         advances while a scene of its own kind is drawn (a slice of at most ``GRINCH_MAX_STEP``
@@ -1120,12 +1119,12 @@ class ScoreboardApp:
         return grinch_moving(age, width, stops)
 
     def _grinch_gap(self) -> float:
-        """Seconds to the next heist: the turkey's gap, stretched by ``GRINCH_GAP_FACTOR``."""
-        return self._turkey_gap() * GRINCH_GAP_FACTOR
+        """Seconds to the next heist: the fly-by frequency's gap, as for the turkey."""
+        return self._turkey_gap()
 
     def _tree_gap(self) -> float:
-        """Seconds to the next tree egg: the turkey's gap, stretched by ``TREE_EGG_GAP_FACTOR``."""
-        return self._turkey_gap() * TREE_EGG_GAP_FACTOR
+        """Seconds to the next tree egg: the fly-by frequency's gap, as for the turkey."""
+        return self._turkey_gap()
 
     def _start_demo_penalty(self, step: DemoStep) -> None:
         """Start a step's penalty screen as the step starts."""
@@ -4991,6 +4990,13 @@ class ScoreboardApp:
         else:
             # Out of season: a half-played heist (or its timer) must not wait for next December.
             self._grinch_age = self._grinch_next_at = None
+        local = self.clock().astimezone(self.tz)
+        sleigh = (
+            not self._demo_drawing
+            and holiday is not None
+            and holiday.name == "christmas"
+            and is_sleigh_night(local)
+        )
         with self._colour_context(sport):
             self._overlay_animating = self.holiday_overlay.draw(
                 self.canvas,
@@ -5001,9 +5007,10 @@ class ScoreboardApp:
                 height=self.renderer.height,
                 min_gap_seconds=min_gap * 60,
                 max_gap_seconds=max_gap * 60,
-                day=self.clock().astimezone(self.tz).date(),
+                day=local.date(),
                 favourite=favourite,
                 grinch_age=grinch_age,
+                sleigh=sleigh,
             )
         if theft is not None:
             moving = self._draw_grinch_theft(*theft)

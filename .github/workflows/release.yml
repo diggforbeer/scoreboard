@@ -113,17 +113,18 @@ jobs:
         if: steps.version.outputs.branch != 'main'
         env:
           GH_TOKEN: ${{ github.token }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           set -euo pipefail
           tag="${{ steps.version.outputs.tag }}"
           (cd frontend && npm ci && npm run build)
-          python3 scripts/build-app-bundle.py --version "$tag" --out dist
+          python3 scripts/build-app-bundle.py --version "$tag" --out dist --require-signature
           gh release create "$tag" \
             --title "$tag" \
             --prerelease \
             --generate-notes \
             --notes "Test build from the \`${{ steps.version.outputs.branch }}\` branch. Not a stable release: it is only offered to boards that chose this branch under Software update." \
-            dist/scoreboard-app.tar.gz dist/manifest.json
+            dist/scoreboard-app.tar.gz dist/manifest.json dist/manifest.json.sig
 
       - name: Trigger the image build for this tag
         if: steps.version.outputs.branch == 'main'

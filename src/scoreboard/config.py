@@ -770,14 +770,19 @@ class FootballConfig:
 
 @dataclass(slots=True)
 class UpdateConfig:
-    """Daily check for a newer release (#32).
+    """Hourly check for a newer release (#32).
 
-    On by default, but only ever *checks* -- applying is always the admin
-    page's button. This is the one thing that has the board contact anything
-    besides the hockey API on its own (GitHub Releases), hence the switch.
+    On by default, but it only *checks* unless ``auto_apply`` is turned on;
+    otherwise applying is the admin page's button. This is the one thing that
+    has the board contact anything besides the hockey API on its own (GitHub
+    Releases), hence the switch.
     """
 
     enabled: bool = True
+    #: Install a newer stable release by itself, overnight (the restart blanks
+    #: the panel for about 20 s). Off by default; only the ``main`` channel is
+    #: ever installed automatically, never a branch's test builds.
+    auto_apply: bool = False
     #: Which branch's releases this board follows (#341). ``main`` is the
     #: stable channel (GitHub's "latest release"); any other name follows
     #: that branch's own pre-releases, e.g. ``football``. Lower-case letters,
