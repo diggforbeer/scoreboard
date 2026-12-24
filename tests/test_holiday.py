@@ -42,6 +42,8 @@ from scoreboard.display.holiday import (
     PRESENT_COLOURS,
     PUMPKIN,
     SANTA,
+    SLEIGH,
+    SLEIGH_GAP_SECONDS,
     SMALL_PRESENT,
     SNOW,
     SNOW_BAND,
@@ -53,6 +55,7 @@ from scoreboard.display.holiday import (
     christmas_countdown,
     easter_sunday,
     egg_teams,
+    is_sleigh_night,
     thanksgiving_countdown,
 )
 from scoreboard.display.matrix import Backend
@@ -1516,3 +1519,72 @@ def test_draw_scene_runs_a_christmas_theft_and_holds_the_fast_loop(holiday_app, 
             break
     assert saw_fast, "he is walking: the fast loop"
     assert grinch_has_taken(app._grinch_age, 128, stops), "reached the logo"
+
+
+# -- Christmas Eve sleigh ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("local", "expected"),
+    [
+        (datetime(2026, 12, 24, 16, 59), False),
+        (datetime(2026, 12, 24, 17, 0), True),
+        (datetime(2026, 12, 24, 23, 59), True),
+        (datetime(2026, 12, 25, 0, 0), False),
+        (datetime(2026, 12, 23, 20, 0), False),
+    ],
+)
+def test_sleigh_night_is_christmas_eve_from_five(local, expected):
+    assert is_sleigh_night(local) is expected
+
+
+def test_sleigh_crosses_the_top_right_to_left_and_ends():
+    xs, t = [], 0.0
+    while True:
+        canvas = AsciiCanvas(W, 32)
+        if not SLEIGH.draw(canvas, t, W, 32):
+            break
+        assert canvas.out_of_bounds == [], f"off-panel write at t={t}"
+        deer = [x for (x, y), c in canvas.pixels.items() if c == (230, 200, 140)]
+        if deer:
+            xs.append(min(deer))
+        assert all(y < 16 for (x, y), c in canvas.pixels.items() if any(c))
+        t += ANIMATION_FRAME_INTERVAL
+    assert xs[0] > W - 8 and xs[-1] < 8
+    assert t == pytest.approx((W + SLEIGH.length + SLEIGH.trail) / SLEIGH.speed, abs=0.1)
+
+
+@pytest.mark.parametrize("sleigh", [False, True])
+def test_the_overlay_swaps_santa_for_the_sleigh(sleigh):
+    overlay = HolidayOverlay(random.Random(2))
+    kwargs = dict(
+        scene_kind="game",
+        holiday=HOLIDAYS["christmas"],
+        width=W,
+        height=32,
+        min_gap_seconds=1000,
+        max_gap_seconds=1000,
+        sleigh=sleigh,
+    )
+    overlay.draw(AsciiCanvas(W, 32), now=0.0, **kwargs)
+    low, high = SLEIGH_GAP_SECONDS if sleigh else (1000, 1000)
+    due = overlay._next_flyby_at
+    assert low <= due <= high
+    canvas = AsciiCanvas(W, 32)
+    assert overlay.draw(canvas, now=due, **kwargs) is True
+    canvas = AsciiCanvas(W, 32)
+    overlay.draw(canvas, now=due + 3, **kwargs)
+    assert ((230, 200, 140) in canvas.pixels.values()) is sleigh
+
+
+@pytest.mark.parametrize(("hour", "expected"), [(12, False), (18, True)])
+def test_the_app_flies_the_sleigh_only_on_christmas_eve_night(
+    holiday_app, monkeypatch, hour, expected
+):
+    app, _src, now = holiday_app
+    # The board is on Central time, six hours behind UTC.
+    now["t"] = datetime(2026, 12, 24, hour, 0, tzinfo=UTC) + timedelta(hours=6)
+    seen = []
+    monkeypatch.setattr(app.holiday_overlay, "draw", lambda canvas, **kw: seen.append(kw))
+    app._draw_holiday_overlay(Scene("clock"), "NSH")
+    assert seen[0]["sleigh"] is expected

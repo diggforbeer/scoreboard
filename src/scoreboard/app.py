@@ -71,6 +71,7 @@ from .display.holiday import (
     grinch_has_taken,
     grinch_moving,
     grinch_seconds,
+    is_sleigh_night,
     pick_tree_egg,
     thanksgiving_countdown,
     use_sport,
@@ -4989,6 +4990,13 @@ class ScoreboardApp:
         else:
             # Out of season: a half-played heist (or its timer) must not wait for next December.
             self._grinch_age = self._grinch_next_at = None
+        local = self.clock().astimezone(self.tz)
+        sleigh = (
+            not self._demo_drawing
+            and holiday is not None
+            and holiday.name == "christmas"
+            and is_sleigh_night(local)
+        )
         with self._colour_context(sport):
             self._overlay_animating = self.holiday_overlay.draw(
                 self.canvas,
@@ -4999,9 +5007,10 @@ class ScoreboardApp:
                 height=self.renderer.height,
                 min_gap_seconds=min_gap * 60,
                 max_gap_seconds=max_gap * 60,
-                day=self.clock().astimezone(self.tz).date(),
+                day=local.date(),
                 favourite=favourite,
                 grinch_age=grinch_age,
+                sleigh=sleigh,
             )
         if theft is not None:
             moving = self._draw_grinch_theft(*theft)
