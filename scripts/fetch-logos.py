@@ -10,7 +10,7 @@ repository never redistributes the artwork itself.
     python scripts/fetch-logos.py               # hockey: 32px, both variants
     python scripts/fetch-logos.py --size 32 --variant dark
     python scripts/fetch-logos.py --sport football   # football: 12px and 16px, dark
-    python scripts/fetch-logos.py --sport college    # the FBS's ~134 teams: 12px and 16px
+    python scripts/fetch-logos.py --sport college    # the FBS's ~134 teams: 12px, 16px and 24px
 
 The "dark" variant is drawn for dark backgrounds and is what a black LED
 panel wants; several teams' "light" marks are near-black and vanish (the football
@@ -47,6 +47,9 @@ ESPN_TEAMS_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/tea
 USER_AGENT = "scoreboard/0.1 (+https://github.com/diggforbeer/scoreboard)"
 #: The sizes fetched for the football by default (see the module docstring).
 FOOTBALL_SIZES = (12, 16)
+#: College adds 24px, used only by the preview, only for a wide crest (Oklahoma State's mark is
+#: twice as wide as tall, so a 16px square leaves it 8 rows high). Others never ask for it.
+COLLEGE_SIZES = (12, 16, 24)
 #: Which of ESPN's logo entries each variant name means.
 FOOTBALL_REL = {"dark": ("full", "dark"), "light": ("full", "default")}
 #: A crest whose lit pixels average darker than this (0-255 luma) is brightened, like the hockey
@@ -244,7 +247,7 @@ def fetch_college(args: argparse.Namespace) -> int:
     """College logos into ``<out>/college/<size>/dark/<ABBREV>.png`` (#541): the better-reading
     of ESPN's two variants per team, brightened if still dim. The folder is named ``dark`` because
     that is the variant the app asks for; it holds whichever art suits a black panel."""
-    sizes = args.size or list(FOOTBALL_SIZES)
+    sizes = args.size or list(COLLEGE_SIZES)
     try:
         table = fetch_college_table()
     except Exception as exc:

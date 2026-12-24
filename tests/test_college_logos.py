@@ -130,9 +130,9 @@ def net(monkeypatch):
     return n
 
 
-def test_the_defaults_are_the_two_sizes_for_every_team(net, tmp_path):
+def test_the_defaults_are_the_three_sizes_for_every_team(net, tmp_path):
     assert script.main(["--sport", "college", "--out", str(tmp_path)]) == 0
-    for size in (12, 16):
+    for size in (12, 16, 24):
         files = sorted((tmp_path / "college" / str(size) / "dark").glob("*.png"))
         assert [f.stem for f in files] == sorted(TEAMS)
         assert Image.open(files[0]).size == (size, size)

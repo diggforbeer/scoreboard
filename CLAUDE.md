@@ -1158,7 +1158,7 @@ way: a listed team being upset or a listed team pulling the upset (#588, #599; n
 
 College crests live under `assets/logos/college/<size>/dark/<ABBR>.png` (12px and 16px, git-ignored like the
 NFL's; `SCOREBOARD_COLLEGE_LOGO_DIR`, `/usr/share/scoreboard/logos/college`), fetched by `python
-scripts/fetch-logos.py --sport college` from ESPN by id. Both of ESPN's variants are downloaded per team and the
+scripts/fetch-logos.py --sport college` from ESPN by id (12, 16 and 24px: the 24px file is used only by the preview, only for a crest at least 1.5x wider than tall such as Oklahoma State's, `football_idle.draw_side_logo(wide_ok=True)`; a board without it keeps the 16px crest). Both of ESPN's variants are downloaded per team and the
 brighter-reading one kept (`best_variant`, ties keep `500-dark`), then `lift_dim`. `overrides/<size>/dark/` beside
 them wins, as for hockey and the NFL; nothing is hand-made yet and no crest is ever committed. A separate
 `renderer.college_logos` set (`LogoSet("college")`) stands in for `football_logos` while a college scene is drawn
