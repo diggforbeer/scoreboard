@@ -19,6 +19,12 @@ if TYPE_CHECKING:
     from .renderer import Renderer
 
 LOGO_SIZE = 16
+#: A wide crest on the preview (Oklahoma State's mark is about twice as wide as tall, so the 16px
+#: square leaves it 8 rows high) is taken at this size, 12 rows high, if its file is there: the
+#: columns beside the text have room for 24px. A crest that is not wide, or a board without the
+#: size, keeps the 16px one.
+WIDE_LOGO_SIZE = 24
+WIDE_ASPECT = 1.5
 #: Centre of the left and right logo, as the halftime card has them.
 LEFT_X, RIGHT_DX = 14, 15
 LOGO_CY = 13
@@ -31,15 +37,35 @@ def _dimmed(color: tuple[int, int, int], factor: float) -> tuple[int, int, int]:
     return (int(color[0] * factor), int(color[1] * factor), int(color[2] * factor))
 
 
+def _is_wide(logo: Any) -> bool:
+    """Whether the lit part of ``logo`` is at least ``WIDE_ASPECT`` times wider than tall."""
+    xs = [dx for dx, _, _ in logo.pixels]
+    ys = [dy for _, dy, _ in logo.pixels]
+    if not xs:
+        return False
+    return (max(xs) - min(xs) + 1) >= WIDE_ASPECT * (max(ys) - min(ys) + 1)
+
+
 def draw_side_logo(
-    r: Renderer, canvas: Any, abbrev: str, x: int, cy: int = LOGO_CY, dim: float = 1.0
+    r: Renderer,
+    canvas: Any,
+    abbrev: str,
+    x: int,
+    cy: int = LOGO_CY,
+    dim: float = 1.0,
+    wide_ok: bool = False,
 ) -> None:
     """``abbrev``'s 16px crest centred on ``x``, else the abbreviation in its colour.
-    ``dim`` (0-1) darkens it: the loser of a final."""
+    ``dim`` (0-1) darkens it: the loser of a final. ``wide_ok`` lets a wide crest use the
+    larger ``WIDE_LOGO_SIZE`` file (the preview only: the other screens have no room)."""
     known = is_team(abbrev)
     logo = (
         r.football_logos.get(abbrev, LOGO_SIZE) if r.football_logos is not None and known else None
     )
+    if wide_ok and logo is not None and r.football_logos is not None:
+        big = r.football_logos.get(abbrev, WIDE_LOGO_SIZE)
+        if big is not None and _is_wide(big):
+            logo = big
     if logo is None:
         color = _dimmed(team_color(abbrev) if known else UNKNOWN_TEAM, dim)
         r.text_center(canvas, r.fonts.small, x, cy + 3, color, abbrev)
@@ -128,8 +154,8 @@ def draw_fb_preview(r: Renderer, canvas: Any, view: Any, now: datetime) -> None:
     Away is on the left. A record the feed did not give is left out."""
     canvas.Clear()
     cx = r.width // 2
-    draw_side_logo(r, canvas, view.away, LEFT_X)
-    draw_side_logo(r, canvas, view.home, r.width - RIGHT_DX)
+    draw_side_logo(r, canvas, view.away, LEFT_X, wide_ok=True)
+    draw_side_logo(r, canvas, view.home, r.width - RIGHT_DX, wide_ok=True)
     room = r.width - 48
     top = preview_top_line(r, view, room)
     detail = getattr(view, "detail", "")
