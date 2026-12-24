@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from .teams import TEAM_COLORS
@@ -698,6 +698,123 @@ SANTA = Flyby(
     # Long enough to see the trail of presents once he's gone.
     linger_seconds=2.0,
 )
+
+
+# -- Santa's sleigh (Christmas Eve) ----------------------------------------------
+
+#: From this local hour on Dec 24, the sleigh flies in place of the walking Santa.
+SLEIGH_START_HOUR = 17
+#: One night to catch it, so it flies about every five minutes whatever
+#: ``flyby_frequency`` says.
+SLEIGH_GAP_SECONDS = (240.0, 360.0)
+
+
+def is_sleigh_night(local: datetime) -> bool:
+    return (local.month, local.day) == (12, 24) and local.hour >= SLEIGH_START_HOUR
+
+
+# Facing left. 'a' antlers, 'N'/'n' Rudolph's red nose and the others' dark one,
+# 'B' hide, 'W' tail, 'L' legs. Two sets of legs make the gallop.
+_DEER_TOP = (
+    "a.a........",
+    ".aa........",
+    "..a........",
+    ".BB........",
+    "nBBB.......",
+    "..BBBBBBBB.",
+    "...BBBBBBBW",
+)
+_DEER_LEGS = (("..L.L..L.L.", ".L.L....L.L"), ("...LL..LL..", "...L....L.."))
+_SLEIGH_ROWS = (
+    "......RR............",
+    ".....RRRRW..........",
+    ".....WWWW....SSS....",
+    ".....FFF....SSSSS...",
+    "....WWWWW..SSSSSSS..",
+    "G...RWWWRRSSSSSSSS..",
+    "G..RRRRRRRRSSSSSS.G.",
+    "RRRRRRRRRRRRRRRRRRR.",
+    ".RRRRRRRRRRRRRRRRR..",
+    "..G...........G.....",
+    "GGGGGGGGGGGGGGGGGGG.",
+)
+_SLEIGH_PALETTE = {
+    "R": SANTA_RED,
+    "W": SANTA_WHITE,
+    "F": SANTA_FACE,
+    "S": SACK,
+    "G": (255, 200, 0),
+    "a": (230, 200, 140),
+    "B": (170, 90, 30),
+    "N": (255, 0, 0),
+    "n": (90, 45, 15),
+    "L": (130, 70, 25),
+}
+REINS = (110, 70, 20)
+_SPARKLES = ((255, 210, 60), (255, 255, 255))
+
+
+@dataclass(frozen=True, slots=True)
+class Sleigh:
+    """Three reindeer and Santa's sleigh crossing the top of the panel, right
+    to left. Same ``draw`` contract as Flyby."""
+
+    speed: float = 20.0
+    #: Where each reindeer and the sleigh sit, from the leader's left edge.
+    deer_x: tuple[int, ...] = (0, 13, 26)
+    sleigh_x: int = 41
+    trail: int = 30
+
+    @property
+    def length(self) -> int:
+        return self.sleigh_x + len(_SLEIGH_ROWS[0])
+
+    def draw(
+        self, canvas: Any, elapsed: float, width: int, height: int, day: date | None = None
+    ) -> bool:
+        x = width - round(elapsed * self.speed)
+        if x + self.length + self.trail <= 0:
+            return False
+
+        def bob(phase: float) -> int:
+            return round(1.2 * math.sin(2 * math.pi * elapsed / 1.4 - phase))
+
+        sleigh_y = 2 + bob(1.8)
+        start, end = x + 9, x + self.sleigh_x
+        for px in range(start, end + 1):
+            k = (px - start) / (end - start)
+            y = round((6 + bob(0)) * (1 - k) + (sleigh_y + 6) * k)
+            _set(canvas, px, y, REINS, width, height)
+        for i, dx in enumerate(self.deer_x):
+            top = _DEER_TOP
+            if i == 0:  # Rudolph leads
+                top = tuple(row.replace("n", "N") for row in top)
+            legs = _DEER_LEGS[(int(elapsed / 0.2) + i) % 2]
+            self._outlined(canvas, (*top, *legs), x + dx, 1 + bob(i * 0.6), width, height)
+        self._outlined(canvas, _SLEIGH_ROWS, x + self.sleigh_x, sleigh_y, width, height)
+        rng = random.Random(int(elapsed * 8))  # twinkles 8 times a second
+        for d in range(2, self.trail, 3):
+            k = 1 - d / (self.trail + 2)
+            colour = _scale(rng.choice(_SPARKLES), k)
+            y = sleigh_y + 9 + rng.randint(-3, 1)
+            _set(canvas, x + self.length - 1 + d, y, colour, width, height)
+        return True
+
+    @staticmethod
+    def _outlined(
+        canvas: Any, rows: tuple[str, ...], x: int, y: int, width: int, height: int
+    ) -> None:
+        """An unlit edge round the sprite, or it blends into the clock's digits."""
+        for dy, row in enumerate(rows):
+            for dx, ch in enumerate(row):
+                if ch != ".":
+                    for i in (-1, 0, 1):
+                        for j in (-1, 0, 1):
+                            _set(canvas, x + dx + i, y + dy + j, (0, 0, 0), width, height)
+        draw_sprite(canvas, rows, _SLEIGH_PALETTE, x, y, width, height)
+
+
+SLEIGH = Sleigh()
 
 
 def _snowflakes(count: int, seed: int) -> tuple[tuple[int, float, float], ...]:
@@ -2200,6 +2317,7 @@ class HolidayOverlay:
         self.rng = rng or random.Random()
         self._next_flyby_at: float | None = None
         self._flyby_started: float | None = None
+        self._sleigh = False
 
     def reset(self) -> None:
         self._next_flyby_at = None
@@ -2224,10 +2342,14 @@ class HolidayOverlay:
         day: date | None = None,
         favourite: str = "",
         grinch_age: float | None = None,
+        sleigh: bool = False,
     ) -> bool:
         """Decorate ``canvas``; returns True while something is moving.
 
         ``grinch_age`` is the Christmas clock egg's run (seconds in), when one is playing.
+
+        ``sleigh`` (Christmas Eve night) flies Santa's sleigh instead of the
+        holiday's own fly-by, on its own shorter gap.
 
         ``day`` is the board's local date, for decorations that depend on it
         (Groundhog Day's shadow, #247); None draws them as if in year 0.
@@ -2250,15 +2372,23 @@ class HolidayOverlay:
                 grinch_moving_now = grinch_moving(grinch_age, width)
             else:
                 holiday.corners(canvas, now, width, height, day, favourite)
+        mover = holiday.flyby
+        if sleigh != self._sleigh:
+            # A new night (or the morning after): neither one inherits the other's pass.
+            self._sleigh = sleigh
+            self.reset()
+        if sleigh:
+            mover = SLEIGH
+            min_gap_seconds, max_gap_seconds = SLEIGH_GAP_SECONDS
         moving = self._draw_flyby(
-            canvas, holiday.flyby, now, width, height, min_gap_seconds, max_gap_seconds, day
+            canvas, mover, now, width, height, min_gap_seconds, max_gap_seconds, day
         )
         return moving or grinch_moving_now
 
     def _draw_flyby(
         self,
         canvas: Any,
-        mover: Flyby | Fireworks | Popup,
+        mover: Flyby | Fireworks | Popup | Sleigh,
         now: float,
         width: int,
         height: int,

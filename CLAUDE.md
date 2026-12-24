@@ -903,6 +903,10 @@ present stacks plus snow. Snow falls only in a `SNOW_BAND` at each edge:
 the real panel can't report which pixels the clock text lit, so flakes
 can't weave around it, and they're slow enough (1.5-3 px/s) for the
 normal 2fps loop -- a month of snow never holds the fast loop on.
+On Christmas Eve from `SLEIGH_START_HOUR` (5pm local) to midnight the fly-by is `SLEIGH` (`Sleigh`:
+three reindeer, Rudolph leading, across the top, outlined in unlit LEDs so it reads over the clock)
+in place of the walking Santa, every `SLEIGH_GAP_SECONDS` (4-6 min) whatever `flyby_frequency` says
+(owner's call, 2026-12-24); not in demo mode or the rendered images.
 New Year's (#241, Dec 31-Jan 1, the one window that wraps the year) is
 the first mover that isn't a sprite crossing: `Fireworks` (staggered
 `Rocket`s that rise, then burst into an outer ring plus a lighter inner
