@@ -34,7 +34,7 @@
 | src/scoreboard/display/football\_fgmiss.py        |       60 |        0 |    100% |           |
 | src/scoreboard/display/football\_field.py         |       82 |        0 |    100% |           |
 | src/scoreboard/display/football\_fieldgoal.py     |      120 |        0 |    100% |           |
-| src/scoreboard/display/football\_idle.py          |      293 |        2 |     99% |   220-221 |
+| src/scoreboard/display/football\_idle.py          |      305 |        3 |     99% |45, 246-247 |
 | src/scoreboard/display/football\_incomplete.py    |       84 |        0 |    100% |           |
 | src/scoreboard/display/football\_kickoff.py       |       87 |        1 |     99% |        84 |
 | src/scoreboard/display/football\_pass.py          |       79 |        0 |    100% |           |
@@ -122,7 +122,7 @@
 | src/scoreboard/updater.py                         |      338 |       36 |     89% |124-125, 143, 163, 181-185, 189-191, 203-204, 222-227, 293-295, 319, 355-360, 364-370, 381, 504-505, 507, 538, 542 |
 | src/scoreboard/wifi.py                            |      140 |      109 |     22% |73-75, 94-142, 154-165, 169-171, 176-179, 183-185, 193-195, 203-213, 217-224, 228-240, 250-254, 261-265, 276-288, 292-296 |
 | src/scoreboard/wifi\_join.py                      |       86 |        7 |     92% |112-114, 117-118, 201-202 |
-| **TOTAL**                                         | **19148** |  **562** | **97%** |           |
+| **TOTAL**                                         | **19160** |  **563** | **97%** |           |
 
 
 ## Setup coverage badge
