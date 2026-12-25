@@ -86,6 +86,7 @@ SCREEN_MODULES = (
     "football_cointoss",
     "football_touchdown",
     "football_score_detail",
+    "football_pat",
     "football_fieldgoal",
     "football_fgmiss",
     "football_turnover",

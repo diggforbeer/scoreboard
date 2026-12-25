@@ -87,7 +87,8 @@ def test_stage_lengths_are_the_proposed_timings():
     rig.poll(make_play(1, "rush", off="WSH"), td(2))
     stages = rig.run()
     assert [(s.stage, s.seconds) for s in stages] == [
-        (dr.PLAY, animation_seconds(td(), 3.0)), (dr.EVENT, 6.0), (dr.DETAIL, 8.0),
+        (dr.PLAY, animation_seconds(td(), 3.0)), (dr.EVENT, 6.0), (dr.EVENT, dr.PAT_SECONDS),
+        (dr.DETAIL, 8.0),
         (dr.PLAYTEXT, playtext_seconds(td().text, 5.0)),
     ]  # fmt: skip
 
@@ -111,9 +112,10 @@ def test_the_favourites_touchdown_is_animation_celebration_detail_text():
     rig = started(make_play(1, "rush", off="WSH"))
     rig.poll(make_play(1, "rush", off="WSH"), td())
     stages = rig.run()
-    assert [s.stage for s in stages] == [dr.PLAY, dr.EVENT, dr.DETAIL, dr.PLAYTEXT]
+    assert [s.stage for s in stages] == [dr.PLAY, dr.EVENT, dr.EVENT, dr.DETAIL, dr.PLAYTEXT]
     assert isinstance(stages[1].event, ev.Touchdown) and stages[1].event.scope == ev.Scope.FULL
-    assert stages[1].event is stages[2].event
+    assert isinstance(stages[2].event, ev.ExtraPoint)
+    assert stages[1].event is stages[3].event
 
 
 def test_a_followed_teams_touchdown_is_the_quick_version_without_detail():
@@ -121,7 +123,7 @@ def test_a_followed_teams_touchdown_is_the_quick_version_without_detail():
     rig.poll(make_play(1, "rush", off="WSH"), td())
     stages = rig.run()
     assert [(s.stage, s.seconds) for s in stages] == [
-        (dr.PLAY, animation_seconds(td(), 3.0)), (dr.EVENT, 4.0),
+        (dr.PLAY, animation_seconds(td(), 3.0)), (dr.EVENT, 4.0), (dr.EVENT, dr.PAT_QUICK_SECONDS),
         (dr.PLAYTEXT, playtext_seconds(td().text, 5.0)),
     ]  # fmt: skip
     assert stages[1].event.scope == ev.Scope.QUICK
