@@ -32,7 +32,7 @@ What changed from v2:
   idea, sized from its own measured jacks (USB shells 15 x 16mm with 3.2mm
   between, RJ45 16 x 14mm) with 0.9mm of clearance all round. An external USB speaker can plug straight in. The board sits 5mm
   off the floor (the 3.5mm audio jack overhangs its bottom edge ~3mm).
-  Standoffs are cones (10mm base, 6mm top) so they don't snap off.
+  Standoffs are cones (16mm base, 9mm top, 12mm tall) so they don't snap off. The port openings and the push button sit on the board, so they follow the standoff height (`pi_lift`); the Pi 3B+ file still has the 6mm standoffs.
   Tilted vent slits through the back wall behind it (#49). With the Pi on
   the left the board is turned 180 degrees (ports facing the left wall), so
   its GPIO header edge is at the bottom of the case and the HDMI/audio edge
