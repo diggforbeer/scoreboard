@@ -7,7 +7,7 @@ from itertools import pairwise
 
 import pytest
 
-from scoreboard.app import SPORT_MIN_DWELL_SECONDS, ScoreboardApp
+from scoreboard.app import SPORT_MIN_DWELL_SECONDS, STALE_AFTER_SECONDS, ScoreboardApp
 from scoreboard.config import Settings, TeamEntry
 from scoreboard.display.matrix import Backend
 from scoreboard.hockey.api import HockeyApiError
@@ -854,3 +854,33 @@ def test_a_football_countdown_peeks_over_a_live_hockey_game(backend):
     rig.app.draw()  # and a football one drawn while hockey is
     rig.poll(20)
     assert not rig.app.select_scene().kind.startswith("fb_")
+
+
+# -- a day with no hockey games (Christmas) ------------------------------------------------------
+
+
+def test_hockey_keeps_its_rows_on_a_day_with_no_games(backend):
+    """Christmas Day: the NHL plays nothing, the NFL does. The hockey rows (countdown, standings,
+    the holiday screen) still show; the board used to drop them all and sit on a football score."""
+    rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
+    rig.hockey.today, rig.football.games = [], [ten_far()]
+    rig.hockey.schedule = lambda team: [nsh_far()]
+    mixed(rig, ("clock", 8), ("countdown_preview", 8))
+    kinds = set()
+    for _ in range(40):
+        rig.poll(4)
+        assert rig.sport == "hockey"
+        kinds.add(rig.app.select_scene().kind)
+    assert kinds == {"clock", "preview"}
+
+
+def test_hockey_sits_out_on_an_empty_day_when_its_feed_has_stopped_answering(backend):
+    rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
+    rig.hockey.today, rig.football.games = [], [ten_far()]
+    rig.hockey.schedule = lambda team: [nsh_far()]
+    rig.poll(1)
+    assert rig.app._idle_available() == ["hockey", "football"]
+    rig.hockey.fail = True
+    for _ in range(4):
+        rig.poll(STALE_AFTER_SECONDS / 2)
+    assert rig.app._idle_available() == ["football"]

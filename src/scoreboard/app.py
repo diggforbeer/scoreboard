@@ -1476,12 +1476,12 @@ class ScoreboardApp:
         return (self.games if self._sport == "hockey" else None) or self._hockey_lite
 
     def _idle_available(self) -> list[str]:
-        """The sports with something to show now, best-ranked lead first: a sport whose slate is
-        empty (the offseason, or its feed is down) sits out of the idle rotation."""
+        """The sports with something to show now, best-ranked lead first: a sport out of season
+        or with its feed down sits out of the idle rotation."""
         football_games = self._football.snapshot.games if self._football is not None else None
         college_games = self._college.snapshot.games if self._college is not None else None
         have = {
-            "hockey": bool(self._hockey_priority_games()),
+            "hockey": self._hockey_in_season(),
             "football": bool(football_games),
             # College only counts with a row it can draw now: its screens arrive one by one (#551+)
             # and a segment with none would hold the board on the plain scoreboards.
@@ -1489,6 +1489,18 @@ class ScoreboardApp:
         }
         order = self._priority().sports() or ["hockey", "football"]
         return [sport for sport in order if have.get(sport)]
+
+    def _hockey_in_season(self) -> bool:
+        """Whether hockey takes its turn in the idle rotation: games today, or, on a day with
+        none (Christmas, any off day), a next game for the lead team. ``score/now`` covers one
+        day only, unlike football's week, so an empty slate alone does not mean the season is
+        over: the countdown, standings and holiday screens still have something to say."""
+        if self._hockey_priority_games():
+            return True
+        polled = self.last_success if self._sport == "hockey" else self._hockey_lite_at
+        if polled is None or self.monotonic() - polled > STALE_AFTER_SECONDS:
+            return False  # the feed is down: a turn here would only say NO DATA
+        return self.next_favourite_game() is not None
 
     def _idle_sport(self, priority: Priority) -> str:
         """With nothing ranked on, the one idle rotation runs across both sports: its rows are
@@ -1579,7 +1591,7 @@ class ScoreboardApp:
             self._sport,
             sport,
         )
-        if self._sport == "hockey" and self.games:
+        if self._sport == "hockey" and self.last_success is not None:
             self._hockey_lite = list(self.games)  # the priority layer keeps seeing hockey's slate
             self._hockey_lite_at = self.last_success
         # Both feeds keep running: football's mode stays up and only starts its screens afresh when
@@ -1610,7 +1622,7 @@ class ScoreboardApp:
             # Keep it all; hockey comes back on its light poll's last answer, and the next poll
             # catches up. Scores are re-baselined so a goal scored while away does not celebrate.
             if sport == "hockey":
-                if self._hockey_lite:
+                if self._hockey_lite_at is not None:
                     self.games = list(self._hockey_lite)
                     self.last_success = self._hockey_lite_at or self.last_success
                 self._known_scores = {}
