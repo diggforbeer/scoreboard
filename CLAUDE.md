@@ -293,7 +293,7 @@ dropped on the next save; there is no migration). The admin page's "My teams" ca
   rows. Consecutive rows of a sport form a *segment* (the clock joins the run it sits in) and the board
   alternates between segments, the sport of the segment having the board, each for its lead team
   (`priority.idle_segments` / `segment_at`, pure functions of the clock; a segment's rows start at its
-  top). Rows of a sport with an empty slate are skipped. With no `[[rotation]]` each sport's default is
+  top). Rows of a sport with nothing on are skipped: football's with an empty slate, hockey's only out of season or with its feed down (`ScoreboardApp._hockey_in_season`: games today, else a next game for the lead team; `score/now` is one day, so Christmas used to drop every hockey row). A turn lasts what its rows can draw now (`ScoreboardApp._idle_turns`), not their configured total: a row with nothing to show takes no time, and a turn with nothing to draw is dropped, its clock rows joining the next one (longer turns wrapped round to their first screen again; a fallback scoreboard is not in the list). Rows play in list order, the clock included, and two idle turns switch without the 15 s dwell. With no `[[rotation]]` each sport's default is
   used, in the order of the lead teams' ranks (one segment per sport, as before).
 - **Night-game slots**: `TNF`, `SNF` and `MNF` can be ranked in the football list like teams
   (`football/teams.py` `NIGHT_SLOTS`, `in_night_slot`: kick-off on a Thursday / Sunday / Monday

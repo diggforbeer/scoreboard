@@ -15,7 +15,7 @@ import subprocess
 import threading
 import time
 import tomllib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import FrameType
@@ -123,7 +123,7 @@ from .important_dates import upcoming as upcoming_dates
 from .light_sensor import LightSensor
 from .mqtt_bridge import MqttBridge, MqttSettings
 from .network import default_route_ip
-from .priority import Moment, Priority, Windows, idle_segments, segment_at
+from .priority import Moment, Priority, Segment, Windows, idle_segments, segment_at
 from .scene import Scene
 from .setup_server import SetupServer
 from .updater import installed_version
@@ -717,6 +717,8 @@ class ScoreboardApp:
         self._hockey_favourite = self._hockey_cfg().favourite_team
         #: When the sport on screen last changed, for the minimum dwell between switches.
         self._sport_since = self.monotonic()
+        #: Whether that sport took the board as an idle turn rather than for a game.
+        self._sport_idle = True
         #: Set by a sport switch so run() fetches on its next pass rather than
         #: leaving the new sport on ``connecting`` for a whole poll interval.
         self._poll_asap = False
@@ -1460,6 +1462,7 @@ class ScoreboardApp:
             ages,
         )
         self._owner = owner
+        self._note_hockey_favourite()  # before anything below fetches for the favourite
         if owner is not None:
             self._segment_rows = {}
             return owner.sport
@@ -1476,12 +1479,12 @@ class ScoreboardApp:
         return (self.games if self._sport == "hockey" else None) or self._hockey_lite
 
     def _idle_available(self) -> list[str]:
-        """The sports with something to show now, best-ranked lead first: a sport whose slate is
-        empty (the offseason, or its feed is down) sits out of the idle rotation."""
+        """The sports with something to show now, best-ranked lead first: a sport out of season
+        or with its feed down sits out of the idle rotation."""
         football_games = self._football.snapshot.games if self._football is not None else None
         college_games = self._college.snapshot.games if self._college is not None else None
         have = {
-            "hockey": bool(self._hockey_priority_games()),
+            "hockey": self._hockey_in_season(),
             "football": bool(football_games),
             # College only counts with a row it can draw now: its screens arrive one by one (#551+)
             # and a segment with none would hold the board on the plain scoreboards.
@@ -1490,11 +1493,23 @@ class ScoreboardApp:
         order = self._priority().sports() or ["hockey", "football"]
         return [sport for sport in order if have.get(sport)]
 
+    def _hockey_in_season(self) -> bool:
+        """Whether hockey takes its turn in the idle rotation: games today, or, on a day with
+        none (Christmas, any off day), a next game for the lead team. ``score/now`` covers one
+        day only, unlike football's week, so an empty slate alone does not mean the season is
+        over: the countdown, standings and holiday screens still have something to say."""
+        if self._hockey_priority_games():
+            return True
+        polled = self.last_success if self._sport == "hockey" else self._hockey_lite_at
+        if polled is None or self.monotonic() - polled > STALE_AFTER_SECONDS:
+            return False  # the feed is down: a turn here would only say NO DATA
+        return self.next_favourite_game() is not None
+
     def _idle_sport(self, priority: Priority) -> str:
         """With nothing ranked on, the one idle rotation runs across both sports: its rows are
         grouped into per-sport segments and the board alternates between them (epic #470). Falls
         back to the top-ranked team's sport when no sport has anything to show."""
-        segments = idle_segments(self._unified_rotation(), self._idle_available())
+        segments = self._idle_turns()
         now = self.monotonic()
         slot = segment_at(segments, now)
         self._segment_rows = {}
@@ -1511,6 +1526,65 @@ class ScoreboardApp:
         if self._football is not None:
             self._football.idle_origin = self._idle_origin
         return segment.sport
+
+    def _idle_turns(self) -> list[Segment]:
+        """The idle rotation's turns, each as long as what it can draw now. A turn with nothing
+        to draw is dropped rather than left to show something that is not in the list: its sport's
+        rows go, and its shared rows (the clock) join the turn next to them."""
+        rows = self._unified_rotation()
+        available = self._idle_available()
+        segments = idle_segments(rows, available)
+        lengths = [self._turn_seconds(s) for s in segments]
+        dead = {
+            id(entry)
+            for segment, length in zip(segments, lengths, strict=True)
+            if length == 0
+            for entry in segment.entries
+            if screen_sport(entry.screen) != "shared"
+        }
+        if dead:
+            segments = idle_segments([e for e in rows if id(e) not in dead], available)
+            lengths = [self._turn_seconds(s) for s in segments]
+        return [dataclasses.replace(s, length=n) for s, n in zip(segments, lengths, strict=True)]
+
+    def _turn_seconds(self, segment: Segment) -> float | None:
+        """How long a sport's turn lasts: what its rows take as drawn now, not as configured. A
+        turn longer than its rows wraps round to the first one again, and a shorter one cuts the
+        last off. ``None`` (the configured total) when the sport cannot say."""
+        if segment.sport != "hockey":
+            mode = self._fb(segment.sport)
+            return None if mode is None else mode.turn_seconds(segment.entries)
+        if not self._hockey_cfg().favourite_team:
+            return None
+        slots = self._idle_slots(segment.entries, self._idle_upcoming(), self._standings_scene())
+        return sum(seconds for _, seconds in slots)
+
+    def _idle_upcoming(self, *, allow_fetch: bool = True) -> Game | None:
+        """The game the countdown/preview and matchup screens are about."""
+        today = self.favourite_game_today()
+        if today is not None and today.is_pregame:
+            return today
+        return self.next_favourite_game(allow_fetch=allow_fetch)
+
+    def _idle_slots(
+        self,
+        entries: Sequence[RotationEntry],
+        upcoming: Game | None,
+        standings: Scene | None,
+        *,
+        allow_fetch: bool = True,
+    ) -> list[tuple[Scene, float]]:
+        """``entries``' rows that have something to show, each with its scene and dwell time."""
+        return [
+            (scene, self._slot_seconds(scene, entry.seconds))
+            for entry in entries
+            if (
+                scene := self._rotation_screen_scene(
+                    entry.screen, upcoming, standings, allow_fetch=allow_fetch
+                )
+            )
+            is not None
+        ]
 
     def _apply_teams_change(self, new_settings: Settings) -> None:
         """The ranked list was edited: start or stop football's feed as it is wanted, forget what
@@ -1544,6 +1618,13 @@ class ScoreboardApp:
         self._penalty_fetched.clear()
         self._choose_sport(force=True)  # an edit takes effect now, not after the minimum dwell
 
+    def _note_hockey_favourite(self) -> None:
+        """Drop what was cached for the old favourite when hockey's changes."""
+        favourite = self._hockey_cfg().favourite_team
+        if favourite != self._hockey_favourite:
+            self._hockey_favourite = favourite
+            self._reset_favourite_caches()
+
     def _choose_sport(self, *, force: bool = False) -> None:
         """Switch the sport on screen when the ranked list wants another, but not twice within
         ``SPORT_MIN_DWELL_SECONDS``: a game starting is taken at once after a quiet spell, yet two
@@ -1551,11 +1632,10 @@ class ScoreboardApp:
         if self._demo_mode:
             return  # the live demo pins the top-ranked sport until it ends
         wanted = self._desired_sport()
-        favourite = self._hockey_cfg().favourite_team
-        if favourite != self._hockey_favourite:
-            self._hockey_favourite = favourite
-            self._reset_favourite_caches()
-        dwelt = self.monotonic() - self._sport_since >= SPORT_MIN_DWELL_SECONDS
+        # The dwell guards against a game flickering on and off. Between two idle turns it would
+        # only hold the old sport past its turn, showing the wrong rows.
+        idle_to_idle = self._owner is None and self._sport_idle
+        dwelt = idle_to_idle or self.monotonic() - self._sport_since >= SPORT_MIN_DWELL_SECONDS
         if wanted != self._sport and (force or dwelt):
             # An edit of the list (``force``) starts the new sport from a clean slate; only the idle
             # rotation's own alternation keeps hockey's state.
@@ -1579,7 +1659,7 @@ class ScoreboardApp:
             self._sport,
             sport,
         )
-        if self._sport == "hockey" and self.games:
+        if self._sport == "hockey" and self.last_success is not None:
             self._hockey_lite = list(self.games)  # the priority layer keeps seeing hockey's slate
             self._hockey_lite_at = self.last_success
         # Both feeds keep running: football's mode stays up and only starts its screens afresh when
@@ -1602,6 +1682,7 @@ class ScoreboardApp:
                 self._college.reset_screens()
         self._sport = sport
         self._sport_since = self.monotonic()
+        self._sport_idle = self._owner is None
         self._poll_asap = True
         if self._owner is None and not force_clean:
             # Nothing ranked is on, so this is only the idle rotation passing between the sports,
@@ -1610,7 +1691,7 @@ class ScoreboardApp:
             # Keep it all; hockey comes back on its light poll's last answer, and the next poll
             # catches up. Scores are re-baselined so a goal scored while away does not celebrate.
             if sport == "hockey":
-                if self._hockey_lite:
+                if self._hockey_lite_at is not None:
                     self.games = list(self._hockey_lite)
                     self.last_success = self._hockey_lite_at or self.last_success
                 self._known_scores = {}
@@ -3507,16 +3588,9 @@ class ScoreboardApp:
         shown blank (#150 decision 2); the remaining entries keep cycling
         normally. ``None`` only when every entry is currently unavailable.
         """
-        slots = [
-            (scene, self._slot_seconds(scene, entry.seconds))
-            for entry in self._effective_rotation()
-            if (
-                scene := self._rotation_screen_scene(
-                    entry.screen, upcoming, standings, allow_fetch=allow_fetch
-                )
-            )
-            is not None
-        ]
+        slots = self._idle_slots(
+            self._effective_rotation(), upcoming, standings, allow_fetch=allow_fetch
+        )
         if not slots:
             return None
         clock = self.monotonic() - self._idle_origin
@@ -4060,12 +4134,7 @@ class ScoreboardApp:
             return self._turn_scene(turns[-1][0])
         if not cfg.favourite_team:
             return None
-        today = self.favourite_game_today()
-        upcoming = (
-            today
-            if today is not None and today.is_pregame
-            else self.next_favourite_game(allow_fetch=allow_fetch)
-        )
+        upcoming = self._idle_upcoming(allow_fetch=allow_fetch)
         standings = self._standings_scene(allow_fetch=allow_fetch)
         return self._rotate_idle_scenes(upcoming, standings, allow_fetch=allow_fetch)
 
