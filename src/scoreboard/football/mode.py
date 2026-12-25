@@ -942,6 +942,20 @@ class FootballMode:
             ctx = self._idle_context(games, snap, self._monotonic(), cfg)
             return bool(self._rotation(cfg, ctx, cfg.favourite_team))
 
+    def turn_seconds(self, entries: Sequence[Any]) -> float | None:
+        """How long ``entries`` last as drawn now (rows with nothing to show take no time), for
+        the app to size this sport's turn; ``None`` when this mode draws no idle screens."""
+        cfg = self._football() if self._football else _no_football()
+        snap = self.snapshot
+        if not self._wide() or not cfg.favourite_team:
+            return None
+        if not snap.has_data:
+            return 0.0
+        with self.scope():
+            games = self.ranked(snap.games or ())
+            ctx = self._idle_context(games, snap, self._monotonic(), cfg)
+            return sum(s for _, s in self._rotation(cfg, ctx, cfg.favourite_team, entries))
+
     def _in_countdown(self, game: FbGame, cfg: FootballConfig) -> bool:
         if not game.is_pregame or game.start_utc is None:
             return False
@@ -960,8 +974,14 @@ class FootballMode:
     def _has_clock(self) -> bool:
         return any(entry.screen == "clock" for entry in self._entries())
 
-    def _rotation(self, cfg: FootballConfig, ctx: Any, favourite: str) -> list[tuple[str, float]]:
-        """The rotation's slots that can show right now, as (screen, seconds).
+    def _rotation(
+        self,
+        cfg: FootballConfig,
+        ctx: Any,
+        favourite: str,
+        entries: Sequence[Any] | None = None,
+    ) -> list[tuple[str, float]]:
+        """The rotation's slots that can show right now, as (screen, seconds), in the list's order.
 
         A screen drops out unless it is registered and its ``should_show`` is true; the clock only
         counts when another screen resolved (a lone clock is the empty-slate case, not a rotation);
@@ -970,10 +990,9 @@ class FootballMode:
         from .idle_screens import IDLE_SCREENS
 
         slots: list[tuple[str, float]] = []
-        clock: list[tuple[str, float]] = []
-        for entry in self._entries():
+        for entry in self._entries() if entries is None else entries:
             if entry.screen == "clock":
-                clock.append((entry.screen, entry.seconds))
+                slots.append((entry.screen, entry.seconds))
             elif entry.screen == "dates":
                 if self._dates():
                     slots.append((entry.screen, entry.seconds))
@@ -1007,7 +1026,7 @@ class FootballMode:
             and IDLE_SCREENS["fb_bye"](ctx)
         ):
             slots.append(("fb_bye", 8.0))
-        return slots + clock if slots else []
+        return slots if any(screen != "clock" for screen, _ in slots) else []
 
     def _idle_context(
         self, games: Sequence[FbGame], snap: FeedSnapshot, now: float, cfg: FootballConfig
