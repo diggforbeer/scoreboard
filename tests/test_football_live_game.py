@@ -96,10 +96,12 @@ def test_a_kickoff_a_return_two_plays_and_a_touchdown(rig):  # noqa: F811
     assert [(k, s) for k, s, *_ in scoring] == [
         ("fb_play", PLAY),
         ("fb_event", "event"),
+        ("fb_event", "event"),  # the extra point's kick
         ("fb_event", "detail"),
         ("fb_playtext", PLAYTEXT),
     ]
-    celebration, detail = scoring[1][3].fb_event, scoring[2][3].fb_event
+    celebration, detail = scoring[1][3].fb_event, scoring[3][3].fb_event
+    assert isinstance(scoring[2][3].fb_event, ev.ExtraPoint) and scoring[2][3].fb_event.good
     assert isinstance(celebration, ev.Touchdown) and celebration.scope == ev.Scope.FULL
     assert celebration is detail
     assert celebration.team == "NYG"

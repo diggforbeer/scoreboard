@@ -1220,6 +1220,20 @@ stage is dropped when the queue is behind.
 | ![Field goal](docs/football/score_detail_fieldgoal.png) | |
 | The kicker, the distance, the new score. | |
 
+**The extra point** (after the celebration, before the detail screen; 4s, a followed team's 3s):
+
+| | |
+|---|---|
+| ![Kick](docs/football/pat_kick.png) | ![Good](docs/football/pat_good.png) |
+| The kick from the 15. | Through the posts: `PAT GOOD` and the new score. |
+| ![No good](docs/football/pat_miss.png) | |
+| A miss veers low and wide: `PAT NO GOOD`. The feed gives no direction. | |
+
+The feed has no play for the kick: it is `extra point is GOOD` on the touchdown's text, which may
+be added after the touchdown is first published. The director checks every poll for it and slots
+the screen in when it arrives (up to 3 minutes later), also updating the detail screen. Only
+touchdowns that get a celebration get the kick. A two-point attempt has no screen of this kind.
+
 **The field goal** (#392; the favourite's kick, the opponent's plain kick, the celebration, a followed team's):
 
 | | |
