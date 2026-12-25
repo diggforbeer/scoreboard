@@ -37,7 +37,7 @@ part = "all";  // "all" (preview), "left", "right"
 // Raised text on the inside of the back wall in the Pi half: the repo and
 // the case revision, plus the board variant. Bump case_version with every
 // change to the design so a printed case can be matched to its source.
-case_version = "3.18";
+case_version = "3.19";
 repo_label   = "github.com/diggforbeer/scoreboard";
 label_size   = 5;     // text height, mm -- bold strokes ~0.8mm+, printable with a 0.4mm nozzle
 label_raise  = 0.8;   // how far the text stands off the wall
@@ -304,6 +304,27 @@ sensor_x = spk_xs[sensor_panel] - speaker_hole_d / 2 - sensor_grille_gap - senso
 assert(min([for (pd = pads) if (pd[1] == "bottom") abs(pd[0] - sensor_x)]) >= pad_w / 2 + sensor_half,
        "light sensor rails would hit a bottom magnet pad");
 
+// ---- power-cord clips (one per panel, on the "top" wall = the wall with the panel magnet pads) ----
+// A long U on that wall with its opening toward the BACK wall (where the label text is), so the cord slips in from
+// the back: the wall itself is one side of the U, a second arm runs parallel to it cord_clip_gap away, and a base at
+// the front joins them. The 4-wire bundle (2 red, 2 black) that plugs into the panel lies along the wall between the
+// wall and that arm (the cord runs along x) and is held by the base. The arm starts cord_clip_back_gap in front of the
+// back wall, so there is room to slip the cord in. Printed back face down, that arm hangs in the air for its first
+// cord_clip_back_gap mm: print with supports under it (or tree supports). Sizes are a guess at a 4-wire bundle;
+// measure the real one and adjust.
+cord_clip_x        = 96;   // left end, from the inside of the panel's own end wall (clear of the magnet pads)
+cord_clip_len      = 26;   // length along the wall (the cord runs through this way)
+cord_clip_gap      = 11;   // space between the wall and the arm: the bundle lies in it
+cord_clip_back_gap = 10;   // how far in front of the back wall's inside face the U starts: the cord slips in here
+cord_clip_arm      = 20;   // how far the arm and wall run toward the front from there ("long" U)
+cord_clip_t        = 2;    // arm / base thickness
+cord_clip_xs       = [for (p = [0 : panel_count - 1]) wall + p * (panel_w + panel_gap) + cord_clip_x];
+assert(min([for (x = cord_clip_xs) for (pd = pads) if (pd[1] == "top") abs(x + cord_clip_len / 2 - pd[0])])
+           >= pad_w / 2 + cord_clip_len / 2 + 1,
+       "a cord clip would hit a top magnet pad; change cord_clip_x");
+assert(wall + cord_clip_back_gap + cord_clip_arm <= mag_face_z - 1,
+       "a cord clip would reach the panel magnets");
+
 // ---- modules ------------------------------------------------------------------------
 module shell() {
     difference() {
@@ -510,6 +531,18 @@ module version_label() {
                          font = "Liberation Sans:style=Bold");
 }
 
+module cord_clip(x0) {
+    y_in = outer_h - wall;                          // the top wall's inside face; the case interior is at lower y
+    z_a  = wall + cord_clip_back_gap;               // the open (back) end of the U
+    z_b  = z_a + cord_clip_arm;                     // the front end, where the base is
+    // the arm, parallel to the wall
+    translate([x0, y_in - cord_clip_gap - cord_clip_t, z_a])
+        cube([cord_clip_len, cord_clip_t, cord_clip_arm]);
+    // the base joining the arm to the wall
+    translate([x0, y_in - cord_clip_gap - cord_clip_t, z_b - cord_clip_t])
+        cube([cord_clip_len, cord_clip_gap + cord_clip_t + 0.01, cord_clip_t]);
+}
+
 module body() {
     difference() {
         union() {
@@ -520,6 +553,7 @@ module body() {
             pi_standoffs();
             magnet_pads();
             sensor_mount();
+            for (x = cord_clip_xs) cord_clip(x);
         }
         side_wall_hole(!pi_on_left, jack_y, jack_hole_d);
         // sensor window through the bottom wall, same z as the speaker grilles
