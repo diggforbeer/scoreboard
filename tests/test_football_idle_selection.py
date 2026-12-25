@@ -382,3 +382,16 @@ def test_the_stocks_screen_drops_out_with_no_quotes():
     register("fb_preview")
     mode, clock = build([pregame()], rotation=[("fb_preview", 12), ("stocks", 12)])
     assert set(kinds(mode, clock, range(0, 30))) == {"fb_preview"}
+
+
+def test_the_clock_keeps_its_place_in_the_list():
+    """It used to be moved to the end of the turn."""
+    register("fb_preview")
+    mode, clock = build([pregame()], rotation=[("clock", 6), ("fb_preview", 8), ("clock", 6)])
+    assert kinds(mode, clock, [0, 5.9, 6, 13.9, 14]) == [
+        "clock",
+        "clock",
+        "fb_preview",
+        "fb_preview",
+        "clock",
+    ]
