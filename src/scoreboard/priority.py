@@ -76,10 +76,13 @@ class Segment:
     sport: str
     #: The rows (``RotationEntry``-like: ``screen`` and ``seconds``), in order.
     entries: tuple[Any, ...]
+    #: How long the rows that can be drawn now last, when the caller knows it: a row with nothing
+    #: to show takes no time and a scrolling one takes longer than configured.
+    length: float | None = None
 
     @property
     def seconds(self) -> float:
-        return sum(e.seconds for e in self.entries)
+        return sum(e.seconds for e in self.entries) if self.length is None else self.length
 
 
 def idle_segments(entries: Sequence[Any], available: Sequence[str]) -> list[Segment]:

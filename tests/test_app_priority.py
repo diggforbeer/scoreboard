@@ -11,6 +11,7 @@ from scoreboard.app import SPORT_MIN_DWELL_SECONDS, STALE_AFTER_SECONDS, Scorebo
 from scoreboard.config import Settings, TeamEntry
 from scoreboard.display.matrix import Backend
 from scoreboard.hockey.api import HockeyApiError
+from scoreboard.priority import segment_at
 from test_app import FakeGraphics, FakeMatrix, FakeOptions
 from test_flow import Clock, FlowClient, RecordingHorn, game
 from test_football_scenes import game as football_game
@@ -498,12 +499,20 @@ def idle_runs(rig, seconds=420, step=5.0):
     return [(s, n) for s, n in runs]
 
 
+def sized_segments(rig):
+    """The idle turns with each one's length as the app times it."""
+    return rig.app._idle_turns()
+
+
+def turn_lengths(rig):
+    return {s.sport: s.seconds for s in sized_segments(rig)}
+
+
 def test_with_nothing_on_the_sports_take_turns_each_for_its_rotation(backend):
     rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
     rig.hockey.today, rig.football.games = [nsh_far()], [ten_far()]
     rig.poll(1)
-    hockey_turn = sum(e.seconds for e in rig.app._effective_rotation())
-    football_turn = sum(e.seconds for e in rig.app._football._entries())
+    hockey_turn, football_turn = (turn_lengths(rig)[s] for s in ("hockey", "football"))
     runs = idle_runs(rig, seconds=3 * (hockey_turn + football_turn))
     sports = [s for s, _ in runs]
     assert set(sports) == {"hockey", "football"} and all(a != b for a, b in pairwise(sports))
@@ -528,13 +537,11 @@ def test_when_neither_sport_has_games_the_top_teams_sport_keeps_the_board(backen
 
 def test_a_segment_s_rows_start_at_the_top_of_its_turn(backend):
     """The segment began ``fraction`` of its length ago: its sport times its rows from there."""
-    from scoreboard.priority import idle_segments, segment_at
-
     rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
     rig.hockey.today, rig.football.games = [nsh_far()], [ten_far()]
     for _ in range(60):
         rig.poll(7)
-        segments = idle_segments(rig.app._unified_rotation(), rig.app._idle_available())
+        segments = sized_segments(rig)
         index, fraction = segment_at(segments, rig.app.monotonic())
         position = rig.app.monotonic() - rig.app._idle_origin
         assert abs(position - fraction * segments[index].seconds) < 1e-6
@@ -565,7 +572,7 @@ def test_the_default_rotation_is_each_sports_default_in_the_order_of_their_lead_
 def test_a_mixed_list_interleaves_the_sports_row_by_row(backend):
     rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
     rig.hockey.today, rig.football.games = [nsh_far()], [ten_far()]
-    mixed(rig, ("standings", 20), ("fb_week", 20), ("countdown_preview", 20))
+    mixed(rig, ("countdown_preview", 20), ("fb_preview", 20), ("countdown_preview", 20))
     rig.poll(1)
     runs = idle_runs(rig, seconds=300, step=5.0)
     sports = [s for s, _ in runs]
@@ -745,8 +752,8 @@ def test_the_idle_alternation_never_shows_connecting_or_loses_hockeys_caches(bac
 
     rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
     rig.settings.rotation = [
-        RotationEntry("standings", 6.0),
-        RotationEntry("fb_week", 6.0),
+        RotationEntry("countdown_preview", 6.0),
+        RotationEntry("fb_preview", 6.0),
         RotationEntry("clock", 3.0),
     ]
     rig.hockey.today, rig.football.games = [nsh_far()], [ten_far()]
@@ -772,7 +779,10 @@ def test_the_idle_alternation_is_logged_at_debug_and_a_game_driven_switch_at_inf
     from scoreboard.config import RotationEntry
 
     rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
-    rig.settings.rotation = [RotationEntry("standings", 6.0), RotationEntry("fb_week", 6.0)]
+    rig.settings.rotation = [
+        RotationEntry("countdown_preview", 6.0),
+        RotationEntry("fb_preview", 6.0),
+    ]
     rig.hockey.today, rig.football.games = [nsh_far()], [ten_far()]
     rig.poll(1)
 
@@ -884,3 +894,17 @@ def test_hockey_sits_out_on_an_empty_day_when_its_feed_has_stopped_answering(bac
     for _ in range(4):
         rig.poll(STALE_AFTER_SECONDS / 2)
     assert rig.app._idle_available() == ["football"]
+
+
+def test_a_turn_with_nothing_to_draw_is_dropped_and_its_clock_still_shows(backend):
+    """Football's row has no data: no turn for it, so no scoreboard in the middle of the list,
+    and the clock listed beside it joins hockey's turn."""
+    rig = Rig(backend, [("hockey", NSH), ("football", TEN)])
+    rig.hockey.today, rig.football.games = [nsh_far()], [ten_far()]
+    mixed(rig, ("countdown_preview", 20), ("fb_standings", 20), ("clock", 20))
+    kinds = set()
+    for _ in range(60):
+        rig.poll(5)
+        assert rig.sport == "hockey"
+        kinds.add(rig.app.select_scene().kind)
+    assert kinds == {"preview", "clock"}

@@ -269,3 +269,15 @@ def test_no_idle_rows_before_data_on_a_single_panel_or_without_a_favourite(backe
     mode._wide = lambda: True
     mode._football = lambda: fcfg(favourite_team="")
     assert not mode.has_idle_rows(), "the idle screens are the favourite's"
+
+
+def test_a_turn_lasts_only_as_long_as_its_rows_that_can_draw(backend, screens):
+    """A row with nothing to show takes no time: the turn used to keep its configured length and
+    wrap round to the first screen again. College's turn is the clock and the preview, 16 s."""
+    r = rig(
+        backend,
+        [("hockey", "NSH"), ("college", "UGA")],
+        [("clock", 8), ("cfb_preview", 8), ("cfb_ap", 24), ("countdown_preview", 24)],
+    )
+    runs = idle_runs(r, seconds=200, step=1.0)
+    assert {length for sport, length in runs[1:-1] if sport == C} == {16.0}
