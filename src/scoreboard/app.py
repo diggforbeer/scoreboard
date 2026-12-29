@@ -81,9 +81,10 @@ from .display.matrix import Backend, create_matrix, load_backend
 from .display.mirror import Mirror, MirrorCanvas, MirrorGraphics, unwrap
 from .display.renderer import Renderer
 from .display.streaker import lap_seconds, streaker
-from .display.teams import team_color
+from .display.teams import team_color, team_name
 from .events import EventBus, color_hex
 from .fetcher import SLOW_FETCH_SECONDS, InlineFetcher, ThreadedFetcher
+from .football import teams as fb_teams
 from .football.events import Event as FbEvent
 from .football.events import Touchdown
 from .football.mode import FootballMode
@@ -125,6 +126,7 @@ from .mqtt_bridge import MqttBridge, MqttSettings
 from .network import default_route_ip
 from .priority import Moment, Priority, Segment, Windows, idle_segments, segment_at
 from .scene import Scene
+from .scorenews import ScoreNews, ScoreNote, football_label
 from .setup_server import SetupServer
 from .updater import installed_version
 from .wifi_join import WifiJoinAttempt
@@ -707,6 +709,9 @@ class ScoreboardApp:
         self._owner: Moment | None = None
         #: A lead team's countdown borrowing the screen while a lower-ranked game is live (#645).
         self._peek_moment: Moment | None = None
+        #: Scores by followed teams of a sport that is not on screen (``scorenews``).
+        self.score_news = ScoreNews(self.monotonic)
+        self._news_delay = DelayQueue(self.monotonic)
         #: When the idle rotation began (monotonic): the sports alternate, and this puts the sport
         #: that has the turn at the top of its rotation.
         self._idle_origin = 0.0
@@ -828,6 +833,7 @@ class ScoreboardApp:
             self.refresh_streak_baseline()
             self.refresh_intermission_stats()
         self._choose_sport()
+        self._watch_other_scores()
 
     def frame_interval(self) -> float:
         animating = (
@@ -1769,6 +1775,9 @@ class ScoreboardApp:
             return
         self._hockey_lite = list(games)
         self._hockey_lite_at = self.monotonic()
+        self._news_delay.submit(
+            "scores", self._delay_seconds(), lambda: self._note_hockey_scores(games, announce=True)
+        )
 
     def _on_scores(self, games: list[Game] | None, error: Exception | None) -> None:
         """A score fetch finished (on the render thread): apply it, or record the failure."""
@@ -1805,6 +1814,8 @@ class ScoreboardApp:
     def _apply_games(self, games: list[Game]) -> None:
         self.games = self.order(games)
         self._detect_goals(self.games)
+        # Baseline only: on screen, the goal screen above is the announcement.
+        self._note_hockey_scores(self.games, announce=False)
         now = self.clock()
         for game in self.games:
             self._note_game_events(game)
@@ -2181,6 +2192,76 @@ class ScoreboardApp:
             and self._in_night_window()
             and not self._night_mode_suppressed()
         )
+
+    # -- scores from the sport not on screen --------------------------------
+
+    def _note_hockey_scores(self, games: list[Game], *, announce: bool) -> None:
+        followed = self._priority().teams_for("hockey")
+        for game in games:
+            for side in (game.away, game.home):
+                if side.abbrev not in followed:
+                    continue
+                added = self.score_news.observe("hockey", game.id, side.abbrev, side.score)
+                # A shootout's headline score only moves when it is decided.
+                if not (added and announce and game.is_live and not game.in_shootout):
+                    continue
+                self.score_news.add(
+                    ScoreNote(
+                        "GOAL",
+                        team_name(side.abbrev),
+                        f"{game.away.abbrev} {game.away.score}-{game.home.score} "
+                        f"{game.home.abbrev}",
+                        team_color(side.abbrev),
+                    )
+                )
+
+    def _watch_other_scores(self) -> None:
+        """Look for followed teams' scores in the football and college feeds. The one on screen
+        is only baselined: its own director announces it. (Hockey is noted as its polls land.)"""
+        self._news_delay.drain()
+        for sport, mode in (("football", self._football), ("college", self._college)):
+            if mode is None:
+                continue
+            followed = self._priority().teams_for(sport)
+            snap = mode.snapshot  # already held back by the broadcast delay
+            if not followed or not snap.has_data:
+                continue
+            with mode.scope():
+                for game in snap.games or ():
+                    if not (game.is_live or game.is_final):
+                        continue
+                    for side in (game.away, game.home):
+                        if side.abbrev not in followed:
+                            continue
+                        added = self.score_news.observe(sport, game.id, side.abbrev, side.score)
+                        label = football_label(added)
+                        if label is None or sport == self._sport:
+                            continue
+                        self.score_news.add(
+                            ScoreNote(
+                                label,
+                                fb_teams.team_name(side.abbrev),
+                                f"{game.away.abbrev} {game.away.score}-{game.home.score} "
+                                f"{game.home.abbrev}",
+                                fb_teams.team_color(side.abbrev),
+                            )
+                        )
+
+    def _score_news_scene(self, scene: Scene) -> Scene:
+        """``scene``, or a score card over it for its few seconds, with the secondary sound."""
+        current = self.score_news.current(
+            blocked=scene.kind in NO_OVERLAY_SCENES or scene.kind == "fb_event"
+        )
+        if current is None:
+            return scene
+        note, started = current
+        if started:
+            log.info("Score elsewhere: %s %s (%s)", note.team, note.label, note.line)
+            if self._horn_muted():
+                log.info("Sounds muted by button press; not playing the ding")
+            else:
+                self.horn.play_ding()
+        return Scene("score_news", news=note)
 
     # -- goal detection ---------------------------------------------------
 
@@ -3647,14 +3728,15 @@ class ScoreboardApp:
             champion = self._college.champion_scene()
             if champion is not None:
                 return champion
-        peek = self._peek_scene(allow_fetch=allow_fetch)
-        if peek is not None:
-            return peek
-        mode = self._fb() if self._sport in FOOTBALL_SPORTS else None
-        if mode is not None:
-            return mode.scene()
-        scene = self._select_base_scene(allow_fetch=allow_fetch)
-        return self._apply_goal_override(scene)
+        scene = self._peek_scene(allow_fetch=allow_fetch)
+        if scene is None:
+            mode = self._fb() if self._sport in FOOTBALL_SPORTS else None
+            if mode is not None:
+                scene = mode.scene()
+            else:
+                scene = self._apply_goal_override(self._select_base_scene(allow_fetch=allow_fetch))
+        # The status page (no fetch) never starts a card or its sound.
+        return self._score_news_scene(scene) if allow_fetch else scene
 
     def _peek_scene(self, *, allow_fetch: bool = True) -> Scene | None:
         """The countdown of a sport's lead team, for its few seconds over a lower-ranked live game
@@ -4389,6 +4471,10 @@ class ScoreboardApp:
         """Poll harder while a game is actually in progress."""
         cfg = self._hockey_cfg()
         games = self._api_games()
+        if self._sport in FOOTBALL_SPORTS:
+            # A followed team's live game is watched for scores while football has the screen.
+            followed = self._priority().teams_for("hockey")
+            games = [g for g in self._hockey_lite if any(g.involves(t) for t in followed)]
         if any(g.is_live and g.in_shootout for g in games):
             return min(cfg.shootout_poll_seconds, cfg.live_poll_seconds)
         if any(g.is_live and not g.in_intermission for g in games):
@@ -4866,6 +4952,8 @@ class ScoreboardApp:
                 r.draw_shootout(self.canvas, game, self.monotonic(), ages)
             else:
                 r.draw_game(self.canvas, game)
+        elif scene.kind == "score_news":
+            r.draw_score_news(self.canvas, scene.news)
         elif scene.kind == "goal":
             r.draw_goal(self.canvas, scene.game, scene.goal_team or favourite, goal_age)
         elif scene.kind == "goal_detail":

@@ -19,6 +19,7 @@ EVERY_KIND = {
     "countdown",
     "game",
     "goal",
+    "score_news",
     "goal_detail",
     "penalty",
     "three_stars",
