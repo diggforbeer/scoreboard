@@ -316,7 +316,13 @@ dropped on the next save; there is no migration). The admin page's "My teams" ca
   `_football_cfg()` wrap `[scoreboard]` / `[football]` and supply `favourite_team`, `followed_teams`
   and `horn_team`. Prose below that says "the favourite" or "followed teams" means those.
 - **The horn is the lead team's of each sport** (the highest-ranked hockey team, the highest-ranked
-  football team), whoever owns the board; another followed team's goal gets the secondary sound.
+  football team), in that sport's own screens; another followed team's goal gets the secondary sound.
+- **A score in a sport not on screen** (owner's call, 2026-12-29) is one short `score_news` card and
+  the ding, for lead and followed teams alike: no horn, no goal light, nothing for opponents
+  (`scorenews.py`; `ScoreboardApp._watch_other_scores` for football and college,
+  `_note_hockey_scores` for hockey, whose light poll now runs at the live cadence while a ranked
+  team's game is live). It waits behind goal screens and football celebrations. MQTT events are not
+  emitted for these yet. Not seen on a real board.
 - **Colours** (the clock, the Christmas tree, the holiday overlay) follow the overall rank 1.
 - **No team ranked**: every live game takes a turn (hockey before football), else hockey's
   no-favourite flow (every game, or the clock).
