@@ -29,6 +29,7 @@ from .hockey.models import (
     TeamLeaders,
 )
 from .important_dates import DateView
+from .scorenews import ScoreNote
 from .tiles import TileView
 
 
@@ -42,7 +43,7 @@ class Scene:
     ``conference_leaders``, ``division``, ``wildcard``, ``matchup``, ``matchup_meetings``,
     ``leaders``, ``scores``, ``clock``, ``christmas_tree``, ``thanksgiving``, ``no_games``,
     ``connecting``, ``no_data``, ``ap_setup``, ``wifi_join``, ``address``, ``dates``,
-    ``stocks``, ``tiles``.
+    ``stocks``, ``tiles``, ``score_news``.
 
     Football mode (football) adds the ``fb_`` kinds listed in ``football.mode.FB_SCENE_KINDS``,
     documented in ``football_screen.md`` rather than ``screens.md``.
@@ -51,6 +52,8 @@ class Scene:
     kind: str
     game: Game | None = None
     standings: tuple[StandingsRow, ...] | None = None
+    #: Set only for ``score_news`` -- a followed team's score in a sport not on screen.
+    news: ScoreNote | None = None
     #: Set only for ``matchup`` (#157) -- oriented to ``game``'s own
     #: away/home sides, as the API returns it.
     season_series: SeasonSeriesRecord | None = None

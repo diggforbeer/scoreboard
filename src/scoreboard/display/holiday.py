@@ -83,6 +83,7 @@ NO_OVERLAY_SCENES = frozenset(
         "wifi_join",
         "fb_upset",
         "fb_champion",
+        "score_news",
     }
 )
 #: Idle scenes with empty corners for a holiday's static decoration. Not

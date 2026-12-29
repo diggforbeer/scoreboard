@@ -280,6 +280,7 @@ night's games, whoever plays, and show them when nothing ranked above them is on
 | Morning of a game (or no game today) | **Preview** — logos, `TONIGHT` / `TOMORROW` / `SAT OCT 4`, start time |
 | Inside `countdown_hours` of puck drop | **Countdown** — start time and `IN 1H 29M`, ticking to `IN 00:59` |
 | Game in progress | **Live** — scores, period and clock, power-play indicator |
+| A team on your list scores in a sport that isn't on screen | A short card with the team, the score and the secondary sound |
 | Your team scores | **GOAL** — "GOAL" and the team's name (`NASHVILLE`) in its colours, with the score, for `goal_flash_seconds`, then back to live |
 | Game just went final | **3 STARS** — the hockey's three stars and their stat for the game, for `three_stars_seconds`, once they're named |
 | Final, for `final_hold_minutes` | **Final** — the result stays up |
