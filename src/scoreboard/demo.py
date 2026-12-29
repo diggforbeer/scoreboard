@@ -36,6 +36,7 @@ from .hockey.models import (
 )
 from .important_dates import DateView
 from .scene import Scene
+from .scorenews import ScoreNote
 from .stocks import StockView, strip_width
 from .tiles import TileView
 
@@ -340,6 +341,14 @@ def demo_steps(favourite_team: str, now: datetime) -> list[DemoStep]:
                 ),
             ),
             {"animate_penalty": True},
+        ),
+        (
+            "score_news",
+            Scene(
+                "score_news",
+                news=ScoreNote("TOUCHDOWN", "CLEMSON", "OKST 3-10 CLEM", (255, 120, 0)),
+            ),
+            {},
         ),
         ("game_final", Scene("game", final), {}),
         ("streaker_happy", Scene("game", won), {"streaker": "happy"}),

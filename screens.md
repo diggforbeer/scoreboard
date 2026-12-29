@@ -25,7 +25,7 @@ which one shows; `ScoreboardApp.draw_scene()` hands it to a `Renderer.draw_*`
 method.
 
 - [How a screen gets chosen](#how-a-screen-gets-chosen)
-- [Game screens](#game-screens): `game`, `goal`, `goal_detail`, `penalty`, `three_stars`, the streaker, `intermission`, shootout, `scores`
+- [Game screens](#game-screens): `game`, `goal`, `score_news`, `goal_detail`, `penalty`, `three_stars`, the streaker, `intermission`, shootout, `scores`
 - [Before a game](#before-a-game): `preview`, `countdown`, `matchup`, `matchup_meetings`
 - [Between games](#between-games): `standings`, `conference_leaders`, `division`, `wildcard`, `leaders`, `clock`, `christmas_tree`, `thanksgiving`, `dates`, `stocks`, `tiles`
 - [Setup and status screens](#setup-and-status-screens): `address`, `ap_setup`, `wifi_join`, `connecting`, `no_data`, `no_games`
@@ -115,6 +115,20 @@ is the same screen across the whole panel.
 - It never interrupts a countdown, preview, idle screen or an unfollowed
   game in the all-games rotation.
 - A game already 3-1 at startup does not celebrate.
+
+### `score_news`: a score in another sport
+
+![Score elsewhere](docs/screens/score_news.png)
+
+While one sport has the screen, a team on your list scoring in another gets
+this card for 6 seconds, with the secondary "a team you follow scored" sound.
+Your top teams get the same card: the horn and goal light only happen when
+their own game has the screen.
+
+- The opponent's scores show nothing.
+- It follows the broadcast delay, the button mute and the ding switch.
+- It waits for a goal screen or a touchdown celebration to finish, and is
+  dropped if it has waited more than 30 seconds.
 
 ### `goal_detail`: who scored
 

@@ -531,6 +531,18 @@ class Renderer:
         matchup = f"{game.away.abbrev} {game.away.score}-{game.home.score} {game.home.abbrev}"
         self._draw_goal_lines(canvas, scorer, 0, self.width, matchup)
 
+    def draw_score_news(self, canvas: Any, note: Any) -> None:
+        """A followed team scored in another sport: who, what and the score (``scorenews``)."""
+        canvas.Clear()
+        centre = self.width // 2
+        name = note.team
+        while name and text_width(self.fonts.small, name) > self.width:
+            name = name[:-1]
+        self.hline(canvas, 0, self.width - 1, 0, note.color)
+        self.text_center(canvas, self.fonts.large, centre, GOAL_BASELINE, note.color, note.label)
+        self.text_center(canvas, self.fonts.small, centre, GOAL_TEAM_BASELINE, note.color, name)
+        self.text_center(canvas, self.fonts.small, centre, self.height - 3, WHITE, note.line)
+
     def draw_penalty(self, canvas: Any, penalty: Any, age: float) -> None:
         """The penalty announcement (#340): see ``display/penalty.py``."""
         penalty_screen.draw(self, canvas, penalty, age)
