@@ -69,7 +69,12 @@ trigger:
 action:
   - variables:
       state: "{{ trigger.to_state.state }}"
-      name: "{{ states(task_entity) | default('PRINT', true) | upper | truncate(22, True, '') }}"
+      # The board refuses a whole alert over one character its font lacks (file names are
+      # full of _ and brackets), so anything else becomes a space.
+      name: >-
+        {{ states(task_entity) | upper
+           | regex_replace("[^A-Z0-9 .,'!&?:%/#+-]+", " ")
+           | trim | default('PRINT', true) | truncate(22, True, '') }}
   - service: mqtt.publish
     data:
       topic: "{{ base_topic }}/alert/set"

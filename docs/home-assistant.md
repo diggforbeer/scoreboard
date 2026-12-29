@@ -177,7 +177,8 @@ print-status changes into alerts:
    enter the board's topic (`scoreboard/<hostname>`).
 
 Finished prints become a green `success` alert, failures a red `error`, pauses an amber `warning`;
-the print's name is the text. To change the look or the sound, edit the profile on the board, not
+the print's name is the text (characters the panel can't draw, such as `_` and brackets, become spaces;
+if you imported the blueprint before this, import it again). To change the look or the sound, edit the profile on the board, not
 the blueprint.
 
 The state names the blueprint compares against (`finish`, `failed`, `pause`) are inputs, because they
@@ -193,6 +194,14 @@ is `scoreboard` when the Topic base field says so, else `scoreboard/<hostname>`)
 
 The same shape works for anything else: copy the blueprint, change the trigger, and publish to the same
 topic with a different profile (a washing machine to `laundry`, a doorbell to `doorbell`).
+
+### Progress while it prints
+
+[`home-assistant/bambu_print_progress.yaml`](home-assistant/bambu_print_progress.yaml) is a second
+blueprint that keeps a tile (section 3b) up to date: `PRINTING`, `22% 2H 55M` and a progress bar. Import
+it the same way, then pick the **Print status**, **Print progress** and **Remaining time** sensors and
+enter the board's topic. Add `tiles` to the idle rotation to see it. It re-sends every minute while the
+printer is preparing, running or paused, and removes the tile when the print ends.
 
 ## 5. Troubleshooting
 

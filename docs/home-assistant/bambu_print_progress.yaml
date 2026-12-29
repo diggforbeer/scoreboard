@@ -1,0 +1,79 @@
+blueprint:
+  name: Scoreboard - Bambu print progress
+  description: >
+    Keeps a tile on the LED scoreboard showing how far a Bambu Lab print has got
+    and how long is left. Needs the ha-bambulab integration, the scoreboard's MQTT
+    link and `tiles` in the board's idle rotation (docs/home-assistant.md).
+  domain: automation
+  input:
+    print_status:
+      name: Print status sensor
+      description: The printer's "Print status" sensor from ha-bambulab.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    print_progress:
+      name: Print progress sensor
+      description: The printer's "Print progress" sensor (percent).
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    remaining_time:
+      name: Remaining time sensor
+      description: The printer's "Remaining time" sensor, in hours or minutes.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    base_topic:
+      name: Scoreboard topic
+      description: The board's base topic, shown on its MQTT status. Default is scoreboard/<hostname>.
+      default: scoreboard/scoreboard
+      selector:
+        text:
+
+mode: restart
+
+variables:
+  base_topic: !input base_topic
+  status_entity: !input print_status
+  progress_entity: !input print_progress
+  left_entity: !input remaining_time
+
+trigger:
+  - platform: state
+    entity_id:
+      - !input print_status
+      - !input print_progress
+  # Re-sent every minute so a slow stretch does not let the tile expire.
+  - platform: time_pattern
+    minutes: "/1"
+
+action:
+  - choose:
+      - conditions: "{{ states(status_entity) in ['prepare', 'running', 'pause'] }}"
+        sequence:
+          - service: mqtt.publish
+            data:
+              topic: "{{ base_topic }}/tile/set"
+              payload: >-
+                {% set pct = states(progress_entity) | int(0) %}
+                {% set factor = 60 if state_attr(left_entity, 'unit_of_measurement') == 'h' else 1 %}
+                {% set mins = (states(left_entity) | float(0) * factor) | round | int %}
+                {% set left = (mins // 60) ~ 'H ' ~ (mins % 60) ~ 'M' if mins >= 60 else mins ~ 'M' %}
+                {% set paused = is_state(status_entity, 'pause') %}
+                {{ {'id': 'bambu-progress',
+                    'label': 'PAUSED' if paused else 'PRINTING',
+                    'value': pct ~ '% ' ~ left if mins > 0 else pct ~ '%',
+                    'progress': pct,
+                    'icon': 'printer',
+                    'ttl_seconds': 180} | to_json }}
+      # The print ended: take the tile down at once (not on every minute tick).
+      - conditions: "{{ trigger.platform != 'time_pattern' }}"
+        sequence:
+          - service: mqtt.publish
+            data:
+              topic: "{{ base_topic }}/tile/clear"
+              payload: '{"id": "bambu-progress"}'
