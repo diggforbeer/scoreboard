@@ -60,6 +60,7 @@ from scoreboard.hockey.models import (
     Streak,
     TeamLeaders,
 )
+from scoreboard.scorenews import ScoreNote
 
 graphics = pytest.importorskip("RGBMatrixEmulator").graphics
 
@@ -3245,3 +3246,17 @@ def test_a_label_that_is_too_wide_for_a_single_panel_is_cut_not_drawn_off_it():
     assert not c.out_of_bounds
     box = c.bbox(0, 0, 63, 13)
     assert box is not None and box.x1 <= 63
+
+
+@pytest.mark.parametrize("width", [128, 64])
+def test_score_news_card(width, update_snapshots):
+    r = Renderer(graphics=graphics, fonts=FontSet(graphics), width=width, height=H, tz=TZ)
+    c = AsciiCanvas(width, H)
+    r.draw_score_news(c, ScoreNote("GOAL", "NASHVILLE", "TBL 0-1 NSH", (255, 184, 28)))
+    assert c.out_of_bounds == []
+    assert c.bbox(0, 0, width - 1, 0).width == width  # the accent rule
+    for y0, y1, what in ((1, 14, "label"), (15, 22, "team"), (23, H - 1, "score")):
+        box = c.bbox(0, y0, width - 1, y1)
+        assert box is not None, what
+        assert abs(box.center_x - (width - 1) / 2) <= 1.0, what
+    check_snapshot(f"score_news_{width}", c.render(), update_snapshots)
