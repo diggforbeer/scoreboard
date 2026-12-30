@@ -38,9 +38,10 @@
 | src/scoreboard/display/football\_incomplete.py    |       84 |        0 |    100% |           |
 | src/scoreboard/display/football\_kickoff.py       |       87 |        1 |     99% |        84 |
 | src/scoreboard/display/football\_pass.py          |       79 |        0 |    100% |           |
+| src/scoreboard/display/football\_pat.py           |       59 |        0 |    100% |           |
 | src/scoreboard/display/football\_penalty.py       |      110 |        1 |     99% |        76 |
 | src/scoreboard/display/football\_period.py        |       42 |        0 |    100% |           |
-| src/scoreboard/display/football\_plays.py         |      170 |        4 |     98% |194, 283, 288, 315 |
+| src/scoreboard/display/football\_plays.py         |      170 |        4 |     98% |195, 284, 289, 316 |
 | src/scoreboard/display/football\_punt.py          |       98 |        1 |     99% |        88 |
 | src/scoreboard/display/football\_reversal.py      |       72 |        0 |    100% |           |
 | src/scoreboard/display/football\_run.py           |       85 |        0 |    100% |           |
@@ -77,9 +78,9 @@
 | src/scoreboard/football/college\_standings.py     |       89 |        3 |     97% |109, 121, 131 |
 | src/scoreboard/football/college\_teams.py         |      214 |       10 |     95% |171, 201, 222-223, 238, 356, 414-417 |
 | src/scoreboard/football/college\_views.py         |      129 |        1 |     99% |       209 |
-| src/scoreboard/football/demo.py                   |      184 |        0 |    100% |           |
-| src/scoreboard/football/director.py               |      248 |        9 |     96% |217, 232, 277, 292, 299, 326, 420, 434, 456 |
-| src/scoreboard/football/events.py                 |      226 |       10 |     96% |252, 294, 321, 330, 374, 378-381, 436 |
+| src/scoreboard/football/demo.py                   |      186 |        0 |    100% |           |
+| src/scoreboard/football/director.py               |      301 |       10 |     97% |259, 276, 308, 359, 374, 381, 408, 505, 532, 556 |
+| src/scoreboard/football/events.py                 |      229 |       10 |     96% |260, 302, 329, 338, 382, 386-389, 444 |
 | src/scoreboard/football/geometry.py               |       91 |        0 |    100% |           |
 | src/scoreboard/football/idle.py                   |      248 |        4 |     98% |116, 341, 350-351 |
 | src/scoreboard/football/idle\_screens.py          |       68 |        0 |    100% |           |
@@ -89,7 +90,7 @@
 | src/scoreboard/football/models.py                 |      334 |        2 |     99% |   35, 267 |
 | src/scoreboard/football/pacing.py                 |       42 |        0 |    100% |           |
 | src/scoreboard/football/people.py                 |      137 |        0 |    100% |           |
-| src/scoreboard/football/playtext.py               |      241 |        5 |     98% |217-218, 266-268 |
+| src/scoreboard/football/playtext.py               |      243 |        5 |     98% |225-226, 274-276 |
 | src/scoreboard/football/queue.py                  |      140 |        0 |    100% |           |
 | src/scoreboard/football/redzone.py                |       75 |        2 |     97% |   108-109 |
 | src/scoreboard/football/reversals.py              |      126 |        0 |    100% |           |
@@ -123,7 +124,7 @@
 | src/scoreboard/updater.py                         |      338 |       36 |     89% |124-125, 143, 163, 181-185, 189-191, 203-204, 222-227, 293-295, 319, 355-360, 364-370, 381, 504-505, 507, 538, 542 |
 | src/scoreboard/wifi.py                            |      140 |      109 |     22% |73-75, 94-142, 154-165, 169-171, 176-179, 183-185, 193-195, 203-213, 217-224, 228-240, 250-254, 261-265, 276-288, 292-296 |
 | src/scoreboard/wifi\_join.py                      |       86 |        7 |     92% |112-114, 117-118, 201-202 |
-| **TOTAL**                                         | **19331** |  **566** | **97%** |           |
+| **TOTAL**                                         | **19450** |  **567** | **97%** |           |
 
 
 ## Setup coverage badge
