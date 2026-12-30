@@ -4408,6 +4408,12 @@ class ScoreboardApp:
             previous = self.shootouts.get(game_id, (None, None, False))
             self.shootouts[game_id] = (fetched_at, previous[1], previous[2])
             return
+        previous = self.shootouts.get(game_id, (None, None, False))[1]
+        if shootout is not None and shootout != previous:
+            # Logged as fetched, before any broadcast delay: the feed has listed
+            # attempts that never happened (NSH-TBL 2026-12-29), and only this
+            # line can say what it sent.
+            log.info("Shootout %s: %s", game_id, shootout.describe())
         self.shootouts[game_id] = (fetched_at, shootout, is_final)
         self._submit(("shootout", game_id), lambda i=game_id, s=shootout: self._show_shootout(i, s))
 
