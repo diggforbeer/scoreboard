@@ -615,6 +615,10 @@ class ShootoutAttempt:
     team_abbrev: str
     scored: bool
     game_winner: bool = False
+    #: The feed's own shooter and result word, for the journal only.
+    shooter: str = ""
+    player_id: int | None = None
+    result: str = ""
 
 
 #: Rounds each team shoots before sudden death.
@@ -655,6 +659,16 @@ class Shootout:
     @property
     def winner_decided(self) -> bool:
         return any(a.game_winner for a in self.attempts)
+
+    def describe(self) -> str:
+        """One line of the feed's attempts as sent, for the journal."""
+        shots = [
+            f"{a.sequence} {a.team_abbrev} {a.shooter or '?'} ({a.player_id or '?'}) "
+            f"{a.result or ('goal' if a.scored else 'miss')}{' WINNER' if a.game_winner else ''}"
+            for a in self.attempts
+        ]
+        listed = " | ".join(shots) or "no attempts"
+        return f"liveScore {self.away_goals}-{self.home_goals}: {listed}"
 
     def state(self, away: str, home: str) -> ShootoutState:
         """Where the shootout stands, from the attempts alone (#259).
@@ -737,6 +751,9 @@ def shootout_from_landing(raw: dict[str, Any] | None) -> Shootout | None:
                     team_abbrev=_default_str(event.get("teamAbbrev")).upper(),
                     scored=result == "goal",
                     game_winner=bool(event.get("gameWinner")),
+                    shooter=_default_str(event.get("lastName")),
+                    player_id=event.get("playerId"),
+                    result=result,
                 )
             )
         except (AttributeError, KeyError, TypeError, ValueError):

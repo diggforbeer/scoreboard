@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from scoreboard.hockey.models import (
     SeasonSeriesRecord,
     SeriesMeeting,
     Shootout,
+    ShootoutAttempt,
     SkaterLine,
     StandingsRow,
     Star,
@@ -3038,3 +3040,17 @@ def test_football_cues_pick_the_ding_or_the_wah_wah_unless_muted(day):
     app._on_football_sound(Touchdown(**common, cue="ding"), True)
     app._on_football_sound(Touchdown(**common, cue="opponent"), True)
     assert (app.horn.ding_calls, app.horn.wah_calls) == (1, 1)
+
+
+def test_each_change_to_a_shootout_is_logged_once(fake_backend, caplog):
+    app = make_app(fake_backend, Clock(PUCK_DROP), FlowClient())
+    miss = ShootoutAttempt(1, "NSH", False, shooter="Forsberg", player_id=8, result="save")
+    goal = ShootoutAttempt(2, "NSH", True, shooter="Forsberg", player_id=8, result="goal")
+    with caplog.at_level(logging.INFO, logger="scoreboard.app"):
+        for shootout in (Shootout((miss,)), Shootout((miss,)), Shootout((miss, goal), 1, 0)):
+            app._on_shootout(9, 0.0, False, shootout, None)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Shootout 9")]
+    assert lines == [
+        "Shootout 9: liveScore 0-0: 1 NSH Forsberg (8) save",
+        "Shootout 9: liveScore 1-0: 1 NSH Forsberg (8) save | 2 NSH Forsberg (8) goal",
+    ]
