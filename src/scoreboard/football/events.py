@@ -86,6 +86,14 @@ class Touchdown(ScoreEvent):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ExtraPoint(ScoreEvent):
+    """The kick after a touchdown. The feed has no play for it: it is read off the touchdown's
+    text, so the director makes this event, not the detector."""
+
+    good: bool = True
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FieldGoal(ScoreEvent):
     made: bool = True
     yards: int | None = None

@@ -17,7 +17,7 @@ from typing import Any
 from ..demo import DemoStep
 from ..scene import Scene
 from .college_demo import college_demo_steps
-from .events import CoinToss, Event, FieldGoal, GenericScore, Scope, Touchdown, Turnover
+from .events import CoinToss, Event, ExtraPoint, FieldGoal, GenericScore, Scope, Touchdown, Turnover
 from .models import FbGame, Play
 from .pacing import animation_seconds
 from .people import Person
@@ -318,6 +318,8 @@ def _play_scenes(now: datetime) -> list[DemoStep]:
     pass_touchdown = event(
         Touchdown, pass_td, via="pass", points=7, extra_point="good", home_score=24
     )
+    pat = event(ExtraPoint, pass_td, good=True, points=1, home_score=24)
+    pat_miss = event(ExtraPoint, td, good=False, points=0, home_score=23)
     fg_play = _play(
         "Field Goal Good", "N.Folk 31 yard field goal is GOOD.", 69, 69, HOME, 31, (10, 20), True
     )
@@ -496,6 +498,9 @@ def _play_scenes(now: datetime) -> list[DemoStep]:
             scene("fb_event", "event", two_point_play, two_point, at=1.0, seconds=4.0),
             name="fb_score_quick",
         ),
+        DemoStep(scene("fb_event", "event", pass_td, pat, at=1.0, seconds=4.0), name="pat_kick"),
+        DemoStep(scene("fb_event", "event", pass_td, pat, at=3.0, seconds=4.0), name="pat_good"),
+        DemoStep(scene("fb_event", "event", td, pat_miss, at=3.0, seconds=4.0), name="pat_miss"),
         DemoStep(
             scene(
                 "fb_event", "detail", pass_td, pass_touchdown, seconds=8.0, people=(woerner, penix)

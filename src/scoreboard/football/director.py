@@ -7,7 +7,7 @@ on screen, for how long, since when) and the renderer's registries draw it.
 
 One play becomes a short run of stages::
 
-    [coin toss]  play animation  [celebration  detail | alert]  play text
+    [coin toss]  play animation  [celebration  [extra point]  detail | alert]  play text
 
 and then the board rests on whatever it showed before (``fb_scores``; the field arrives with
 its own story). The rules, from ``football_screen.md``:
@@ -15,6 +15,9 @@ its own story). The rules, from ``football_screen.md``:
 * **A reversal preempts** whatever is up, skips the detail screen, and is shown once.
 * **A celebration preempts a play's own rest**: the animation plays first so the ball is seen
   arriving, then the celebration starts when it lands.
+* **The extra point has no play of its own**: it is read off the touchdown's text. The feed may
+  publish the touchdown first and rewrite it with the kick later; a play is only queued once, so
+  every poll is checked, and a late kick is slotted in behind its touchdown.
 * **Scope decides the size** (the detector already did): ``FULL`` is the favourite's whole
   celebration and detail, ``QUICK`` a followed team's short version, ``PLAIN`` a field goal by
   a team nobody follows: the play animation only, no celebration.
@@ -43,6 +46,7 @@ from .events import (
     CoinToss,
     Event,
     EventDetector,
+    ExtraPoint,
     FieldGoal,
     GenericScore,
     Scope,
@@ -70,6 +74,11 @@ PLAY, PLAYTEXT, EVENT, DETAIL, REVERSAL = "play", "playtext", "event", "detail",
 #: The longest a held stage stays up when no play follows (a stalled feed): an official timeout
 #: runs 2-3 minutes in real time.
 HOLD_CAP_SECONDS = 240.0
+
+#: The extra point's kick, for the favourite and for a followed team.
+PAT_SECONDS, PAT_QUICK_SECONDS = 4.0, 3.0
+#: A kick the feed adds to its touchdown later than this is old news.
+PAT_WAIT_SECONDS = 180.0
 
 #: The team stats shown over an official timeout or the two-minute warning.
 STATS = "stats"
@@ -156,8 +165,37 @@ def _is_score_stage(stage: Stage) -> bool:
     if stage.stage in (REVERSAL, STATS):
         return True
     return stage.stage in (EVENT, DETAIL) and isinstance(
-        stage.event, Touchdown | FieldGoal | GenericScore
+        stage.event, Touchdown | ExtraPoint | FieldGoal | GenericScore
     )
+
+
+def _with_kick(touchdown: Touchdown, play: Play) -> Touchdown:
+    """``touchdown`` as the rewritten ``play`` has it: the kick's result and the new total."""
+    return dataclasses.replace(
+        touchdown,
+        extra_point=play.info.extra_point,
+        away_score=play.away_score,
+        home_score=play.home_score,
+    )
+
+
+def _extra_point(touchdown: Touchdown, stage) -> list[Stage]:
+    """The kick's stage, if this touchdown is celebrated and its kick is known."""
+    if not touchdown.extra_point or touchdown.scope not in (Scope.FULL, Scope.QUICK):
+        return []
+    good = touchdown.extra_point == "good"
+    event = ExtraPoint(
+        play=touchdown.play,
+        game_id=touchdown.game_id,
+        team=touchdown.team,
+        scope=touchdown.scope,
+        away_score=touchdown.away_score,
+        home_score=touchdown.home_score,
+        points=int(good),
+        good=good,
+    )
+    seconds = PAT_SECONDS if touchdown.scope == Scope.FULL else PAT_QUICK_SECONDS
+    return [stage(EVENT, seconds, event)]
 
 
 class Director:
@@ -197,6 +235,10 @@ class Director:
         self._players: Mapping[int, Mapping[int, RosterPlayer]] = {}
         self._offered: dict[int, object] = {}
         self._reversed: deque[Reversal] = deque()
+        #: By ``(game id, play id)``: the latest touchdown text that names its extra point, and
+        #: the celebrated touchdowns still waiting for theirs (with when the wait began).
+        self._kicked: dict[tuple[int, str], Play] = {}
+        self._awaiting: dict[tuple[int, str], tuple[Touchdown, float]] = {}
         self._stages: deque[Stage] = deque()
         self._active: Stage | None = None
         self._since = 0.0
@@ -223,6 +265,8 @@ class Director:
                 self.watcher.on_fetch(game_id, plays)
         slate = set(self._games)
         self._offered = {g: p for g, p in self._offered.items() if g in slate}
+        self._kicked = {k: p for k, p in self._kicked.items() if k[0] in slate}
+        self._awaiting = {k: w for k, w in self._awaiting.items() if k[0] in slate}
         for forget in (self.watcher, self.detector, self.reversals):
             forget.forget(lambda game_id: game_id in slate)
 
@@ -233,6 +277,44 @@ class Director:
         if not self.detector.seeded(game_id):
             self.detector.seed(game_id, self.watcher.queue(game_id).baseline)
         self._reversed.extend(self.reversals.on_poll(game_id, plays))
+        for play in plays:
+            if play.info.extra_point:
+                key = (game_id, play.id)
+                self._kicked[key] = play
+                if key in self._awaiting:
+                    self._late_kick(key, play)
+
+    def _late_kick(self, key: tuple[int, str], play: Play) -> None:
+        """The feed has added the kick to a touchdown already staged: show it next, and put it
+        on that touchdown's detail screen."""
+        touchdown, since = self._awaiting.pop(key)
+        game = self._games.get(key[0])
+        if game is None or self._monotonic() - since > PAT_WAIT_SECONDS:
+            return
+        touchdown = _with_kick(touchdown, play)
+
+        def mine(s: Stage, kind: str) -> bool:
+            return (
+                s.stage == kind
+                and s.game.id == game.id
+                and isinstance(s.event, Touchdown)
+                and s.event.play.id == play.id
+            )
+
+        def stage(kind: str, seconds: float, event: Event) -> Stage:
+            return Stage(kind, seconds, game, play, self._people(game, play), event)
+
+        if self._active is not None and mine(self._active, DETAIL):
+            self._active = dataclasses.replace(self._active, event=touchdown)
+        stages = [
+            dataclasses.replace(s, event=touchdown) if mine(s, DETAIL) else s for s in self._stages
+        ]
+        # Before its detail screen; else after its celebration; else as soon as possible.
+        at = next((i for i, s in enumerate(stages) if mine(s, DETAIL)), None)
+        if at is None:
+            at = next((i + 1 for i, s in enumerate(stages) if mine(s, EVENT)), 0)
+        stages[at:at] = _extra_point(touchdown, stage)
+        self._stages = deque(stages)
 
     # -- what is on screen -----------------------------------------------------------
 
@@ -403,6 +485,7 @@ class Director:
         out: list[Stage] = []
         earlier = [e for e in events if e.play.id != play.id]
         own = [e for e in events if e.play.id == play.id]
+        earlier = [self._kick_of(game.id, e) for e in earlier]
         for event in earlier:
             out.extend(self._event_stages(event, stage, timings, undone))
         for event in own:
@@ -415,6 +498,8 @@ class Director:
         out.append(stage(PLAY, seconds or animation_seconds(play, timings.play), kick))
         for event in own:
             if not isinstance(event, CoinToss):
+                if event.play.id not in undone:
+                    event = self._kick_of(game.id, event)
                 out.extend(self._event_stages(event, stage, timings, undone))
         for reversal in already:
             out.append(stage(REVERSAL, timings.reversal, reversal))
@@ -426,6 +511,19 @@ class Director:
         # Long sentences scroll, so they stay up longer than the 5s minimum (#379).
         out.append(stage(PLAYTEXT, playtext_seconds(play.text, timings.playtext)))
         return out
+
+    def _kick_of(self, game_id: int, event: Event) -> Event:
+        """A celebrated touchdown with its extra point, if the feed has it by now; else note
+        that it is owed one."""
+        if not isinstance(event, Touchdown) or event.scope not in (Scope.FULL, Scope.QUICK):
+            return event
+        if event.extra_point or event.two_point:
+            return event
+        key = (game_id, event.play.id)
+        if key in self._kicked:
+            return _with_kick(event, self._kicked[key])
+        self._awaiting[key] = (event, self._monotonic())
+        return event
 
     @staticmethod
     def _event_stages(event: Event, stage, timings: Timings, undone: set[str]) -> list[Stage]:
@@ -443,13 +541,15 @@ class Director:
                 return [stage(EVENT, timings.score, event)]
             return [stage(EVENT, timings.quick, event)] if event.scope == Scope.QUICK else []
         if isinstance(event, Touchdown | FieldGoal):
+            kick = _extra_point(event, stage) if isinstance(event, Touchdown) else []
             if event.scope == Scope.FULL:
                 return [
                     stage(EVENT, timings.score, event),
+                    *kick,
                     stage(DETAIL, timings.score_detail, event),
                 ]
             if event.scope == Scope.QUICK:
-                return [stage(EVENT, timings.quick, event)]
+                return [stage(EVENT, timings.quick, event), *kick]
             return []  # PLAIN: the play's own animation is all it gets
         if isinstance(event, Turnover):
             return [stage(EVENT, timings.turnover, event)]

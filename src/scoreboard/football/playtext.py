@@ -24,7 +24,8 @@ Patterns were written against about 2,400 real plays from 13 finished games
   reviewed the pass completion ruling, and the play was REVERSED.``, then the
   corrected play. ``review`` carries both halves.
 * A **two-point attempt and the extra point ride on the touchdown play's text**
-  (``TWO-POINT CONVERSION ATTEMPT ... ATTEMPT FAILS``, ``extra point is GOOD``).
+  (``TWO-POINT CONVERSION ATTEMPT ... ATTEMPT FAILS``, ``extra point is GOOD``; college words the
+  kick differently, see ``_EXTRA_POINT``).
 * A **kneel is a ``Rush``**, a **spike and an intentional grounding are a ``Pass
   Incompletion``** (the grounding's penalty is in the text, not the type).
 """
@@ -59,7 +60,14 @@ _FIELD_GOAL = re.compile(
     rf"(?P<kicker>{NAME}) (?P<yards>\d+) yard field goal is (?P<result>GOOD|No Good)"
     rf"(?:, (?P<dir>[A-Za-z ]+?))?(?:,\s*Center|\.|$)"
 )
-_EXTRA_POINT = re.compile(r"extra point is (?P<result>GOOD|No Good)", re.I)
+#: The point after, in each wording the feed uses: the NFL's ``extra point is ...``, and college's
+#: two (``kick attempt good``, and ``(S. Harrington KICK)`` / ``(C. Hilbert PAT MISSED)``).
+#: ``Aborted`` is the NFL's own word but has not been seen in the feed.
+_EXTRA_POINT = re.compile(
+    r"(?i:extra point is (?P<nfl>GOOD|No Good|Blocked|Aborted))"
+    r"|(?i:kick attempt (?P<college>good|failed))"
+    r"|\([^()]*\s(?:(?P<short>KICK)|(?P<missed>PAT MISSED))\)"
+)
 _TWO_POINT = re.compile(r"TWO-POINT CONVERSION ATTEMPT", re.I)
 _TWO_POINT_RESULT = re.compile(r"ATTEMPT (?P<result>SUCCEEDS|FAILS)", re.I)
 _TIMEOUT = re.compile(r"Timeout #(?P<n>\d+) by (?P<team>[A-Z]{2,3}) at (?P<clock>\d+:\d+)")
@@ -330,9 +338,12 @@ def _parse(type_text: str, raw: str) -> PlayText:
         f["fg_yards"] = _int(fg["yards"])
         if fg["result"].lower() == "no good":
             f["fg_miss"] = (fg["dir"] or "").strip()
-    xp = _EXTRA_POINT.search(t)
-    if xp:
-        f["extra_point"] = xp["result"].lower()
+    # The last one stands: a kick taken again after a penalty, or corrected, is listed after.
+    attempts = list(_EXTRA_POINT.finditer(t))
+    if attempts:
+        xp = attempts[-1]
+        made = (xp["nfl"] or xp["college"] or "").lower() == "good" or xp["short"]
+        f["extra_point"] = "good" if made else "no good"
     if _TWO_POINT.search(t):
         r = _TWO_POINT_RESULT.search(t)
         f["two_point"] = (
