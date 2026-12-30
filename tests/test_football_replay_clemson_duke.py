@@ -115,6 +115,17 @@ def screens(shown):
     ]
 
 
+def celebrations(team):
+    """A team's celebrations in order: each score, and each touchdown's extra point after it."""
+    out = []
+    for q, c, scorer, kind in SCORES:
+        if scorer == team:
+            out.append((q, c, kind))
+            if kind is ev.Touchdown:
+                out.append((q, c, ev.ExtraPoint))
+    return out
+
+
 # -- the game itself --------------------------------------------------------------------------
 
 
@@ -133,20 +144,19 @@ def test_the_fixture_is_the_whole_game_in_order():
 def test_the_favourites_four_scores_each_get_a_celebration_and_a_detail_screen():
     got = screens(replay("CLEM"))
     mine = [(q, c, k) for q, c, t, k in SCORES if t == "CLEM"]
-    assert [(q, c, k) for q, c, _, k, stage in got if stage == dr.EVENT] == [
-        (q, c, k) for q, c, k in mine
-    ]
+    assert [(q, c, k) for q, c, _, k, stage in got if stage == dr.EVENT] == celebrations("CLEM")
     assert [(q, c, k) for q, c, _, k, stage in got if stage == dr.DETAIL] == [
         (q, c, k) for q, c, k in mine
     ]
-    assert len(got) == 8, "two screens per score and nothing for the other 184 plays"
+    assert len(got) == 10, (
+        "two screens per score, a kick per touchdown, nothing for the other plays"
+    )
 
 
 def test_the_other_team_is_the_favourite_and_the_screens_follow_it():
     got = screens(replay("DUKE"))
-    theirs = [(q, c, k) for q, c, t, k in SCORES if t == "DUKE"]
-    assert [(q, c, k) for q, c, _, k, stage in got if stage == dr.EVENT] == theirs
-    assert len(got) == 4
+    assert [(q, c, k) for q, c, _, k, stage in got if stage == dr.EVENT] == celebrations("DUKE")
+    assert len(got) == 5
 
 
 def test_with_nobody_followed_a_whole_game_shows_nothing():
@@ -172,7 +182,8 @@ def test_a_board_that_starts_at_halftime_announces_only_the_second_half():
     got = [
         (q, c) for q, c, _, _, stage in screens(replay("CLEM", join_at=half)) if stage == dr.EVENT
     ]
-    assert got == [(3, "6:04"), (4, "8:52"), (4, "1:01")], "the first half's field goal is baseline"
+    second_half = [(3, "6:04"), (3, "6:04"), (4, "8:52"), (4, "8:52"), (4, "1:01")]
+    assert got == second_half, "the first half's field goal is baseline"
 
 
 def test_each_score_is_announced_exactly_once_however_the_feed_repeats_itself():
@@ -193,7 +204,7 @@ def test_each_score_is_announced_exactly_once_however_the_feed_repeats_itself():
             if current.elapsed == 0.0 and current.stage.stage == dr.EVENT:
                 seen += 1
             clock.advance(0.25)
-    assert seen == 4
+    assert seen == len(celebrations("CLEM")) == 6
 
 
 # -- the red zone, derived from the plays ---------------------------------------------------------

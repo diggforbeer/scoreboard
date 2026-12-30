@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from scoreboard.football import director as dr
 from scoreboard.football import events as ev
+from scoreboard.football.playtext import parse_text
 from test_football_director import started, td
 from test_football_events import make_play
 
@@ -72,3 +75,26 @@ def test_a_kick_added_too_late_is_not_shown():
     rig.clock.advance(dr.PAT_WAIT_SECONDS + 1)
     rig.poll(first(), td(2))
     assert rig.run() == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("TOUCHDOWN. G.Gano extra point is GOOD, Center-C.Kreiter.", "good"),
+        ("TOUCHDOWN. T.Bass extra point is No Good, Wide Left.", "no good"),
+        ("TOUCHDOWN. J.Moody extra point is Blocked (S.Kamara).", "no good"),
+        ("TOUCHDOWN, clock 03:16 #48 A.Chadha kick attempt good (H: #92 K.Tijerina)", "good"),
+        (
+            "TOUCHDOWN, clock 12:37 #92 C.Buhr kick attempt failed ( blocked by #5 J.Pettus)",
+            "no good",
+        ),
+        ("J. Williams run for 34 yds, for a TD (S. Harrington KICK)", "good"),
+        ("I. Brown run for 27 yds, for a TD (C. Hilbert KICK) (C. Hilbert PAT MISSED)", "no good"),
+        ("TOUCHDOWN #25 G.Strange kick attempt good #25 G.Strange kick attempt failed", "no good"),
+        ("Jo Silver run for 2 yds, for a TD (N. Minicucci 2 pt rush GOOD)", ""),
+        ("TOUCHDOWN, clock 06:14 #26 J.Lindsey rush attempt Successful", ""),
+        ("(08:08) #48 A.Chadha field goal attempt from 42 yards GOOD", ""),
+    ],
+)
+def test_every_wording_of_the_kick_is_read(text, expected):
+    assert parse_text("Rushing Touchdown", text).extra_point == expected
