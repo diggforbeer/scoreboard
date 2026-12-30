@@ -114,7 +114,7 @@ def test_a_followed_teams_touchdown_comes_through_as_a_quick_screen_only():
     rig = Rig(hold=True).started()
     rig.poll(other=[*rig.other_plays, other_td()])
     stages = rig.run()
-    assert shape(stages) == [(2, dr.EVENT)]
+    assert shape(stages) == [(2, dr.EVENT), (2, dr.EVENT)]  # the celebration, then its kick
     assert stages[0].seconds == rig.director._timings().clamped().quick
     assert stages[0].event.team == "DAL"
 
@@ -144,7 +144,7 @@ def test_a_waiting_favourite_play_goes_ahead_of_a_followed_teams_screen_which_fo
     rig.poll(other=[*rig.other_plays, other_td()])
     assert rig.step().stage.event.team == "DAL"  # the followed touchdown is up
     rig.poll(fav=[*rig.fav_plays, make_play(2, "pass_complete", off="WSH")])
-    assert shape(rig.run()) == [(1, dr.PLAY), (1, dr.PLAYTEXT), (2, dr.EVENT)]
+    assert shape(rig.run()) == [(1, dr.PLAY), (1, dr.PLAYTEXT), (2, dr.EVENT), (2, dr.EVENT)]
 
 
 def test_a_favourite_touchdown_is_not_made_to_wait_behind_a_followed_one():
@@ -153,8 +153,9 @@ def test_a_favourite_touchdown_is_not_made_to_wait_behind_a_followed_one():
     rig.step()
     rig.poll(fav=[*rig.fav_plays, fav_td()])
     names = shape(rig.run())
-    assert names[:4] == [(1, dr.PLAY), (1, dr.EVENT), (1, dr.DETAIL), (1, dr.PLAYTEXT)]
-    assert names[4:] == [(2, dr.EVENT)], "the followed touchdown is late, not lost"
+    mine = [dr.PLAY, dr.EVENT, dr.EVENT, dr.DETAIL, dr.PLAYTEXT]
+    assert names[:5] == [(1, s) for s in mine]
+    assert names[5:] == [(2, dr.EVENT), (2, dr.EVENT)], "the followed touchdown is late, not lost"
 
 
 # -- 2: a reversal only takes its own game's stages ----------------------------------------------
@@ -163,7 +164,7 @@ def test_a_favourite_touchdown_is_not_made_to_wait_behind_a_followed_one():
 def reversed_in_other(rig):
     """The followed game's touchdown has been shown; the feed now rewrites it."""
     rig.poll(other=[*rig.other_plays, other_td()])
-    assert shape(rig.run()) == [(2, dr.EVENT)]
+    assert shape(rig.run()) == [(2, dr.EVENT), (2, dr.EVENT)]
     return make_play(2, "penalty_after_run", score=(0, 0), off="DAL")
 
 
@@ -178,6 +179,7 @@ def test_a_reversal_in_another_game_does_not_cut_off_the_favourites_celebration(
     # What was already on screen finishes, the rest of the chain follows, then the reversal.
     assert names == [
         (1, dr.PLAY),
+        (1, dr.EVENT),
         (1, dr.EVENT),
         (1, dr.DETAIL),
         (1, dr.PLAYTEXT),

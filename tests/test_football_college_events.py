@@ -36,7 +36,7 @@ RUSH = make_play(1, "rush", off="WSH")
 def test_a_followed_teams_touchdown_is_its_celebration_and_detail_and_nothing_else():
     rig = scores_started(RUSH)
     rig.poll(RUSH, td())
-    assert rig.names() == [dr.EVENT, dr.DETAIL], "no play animation, no play text"
+    assert rig.names() == [dr.EVENT, dr.EVENT, dr.DETAIL], "no play animation, no play text"
 
 
 def test_the_same_touchdown_in_the_nfl_director_still_has_the_animation_and_the_text():
@@ -102,7 +102,7 @@ def test_stoppages_the_half_and_the_coin_toss_have_no_play_screens():
 def test_an_overturned_touchdown_still_corrects_the_screen_that_was_shown():
     rig = scores_started(RUSH)
     rig.poll(RUSH, td())
-    assert rig.names() == [dr.EVENT, dr.DETAIL]
+    assert rig.names() == [dr.EVENT, dr.EVENT, dr.DETAIL]
     rig.poll(RUSH, rewritten_td())  # the same play id, now an incompletion
     assert rig.names() == [dr.REVERSAL]
 

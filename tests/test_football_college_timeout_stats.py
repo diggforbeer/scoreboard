@@ -153,7 +153,7 @@ def test_a_score_next_to_a_timeout_still_gets_its_celebration():
     rig = college_rig()
     rig.poll(RUSH, TIMEOUT, make_play(3, "rush_td_pat", score=(0, 7), off="WSH"))
     names = [s.stage for s in rig.run()]
-    assert names == [dr.STATS, dr.EVENT, dr.DETAIL]
+    assert names == [dr.STATS, dr.EVENT, dr.EVENT, dr.DETAIL]
 
 
 def test_the_nfl_director_is_unchanged_a_team_timeout_is_still_its_card_and_sentence():

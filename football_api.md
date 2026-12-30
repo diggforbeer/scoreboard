@@ -211,6 +211,11 @@ guaranteed to.
 - An **onside kick** is a `Kickoff` ("kicks onside 19 yards from PHI 35 to NYG 46", 2).
 - A **two-point attempt** rides on the touchdown's text: `TWO-POINT CONVERSION ATTEMPT ...
   ATTEMPT FAILS` or `ATTEMPT SUCCEEDS` (7). So does the **extra point** (`extra point is GOOD`).
+  Every wording seen (checked 2026-12-30, the text of 361 games' touchdowns):
+  NFL `extra point is GOOD` / `No Good, Wide Left` / `Blocked (S.Kamara)`; college
+  `#48 A.Chadha kick attempt good (H: ...)` / `kick attempt failed ( blocked by #5 J.Pettus)`, or
+  in the short form `(S. Harrington KICK)` / `(C. Hilbert KICK) (C. Hilbert PAT MISSED)`. One text
+  can name the kick more than once (a penalty re-kick, a correction): the last one stands.
 - A **penalty rides on almost any play type**, not only `Penalty`: the text is the play,
   then `PENALTY on ATL-M.Bergeron, Offensive Holding, 10 yards, enforced at CIN 7 - No Play`.
   153 are typed `Penalty` (154 plays say `No Play`), but penalties turn up inside Pass
