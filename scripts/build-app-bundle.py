@@ -4,10 +4,10 @@
     python scripts/build-app-bundle.py --version v2026.09.29 --out dist
     gh release upload v2026.09.29 dist/scoreboard-app.tar.gz dist/manifest.json
 
-The bundle is the ``scoreboard`` package plus, when ``frontend/dist`` has
-been built, the admin page as a top-level ``admin/``; scoreboard.updater
-unpacks the package over /opt/scoreboard and ``admin/`` into the admin
-page's directory (#185). The manifest carries the HUB75 driver
+The bundle is the ``scoreboard`` package, the shipped sounds (``assets/horns/_*.wav``)
+and, when ``frontend/dist`` has been built, the admin page as a top-level ``admin/``;
+scoreboard.updater unpacks the package and sounds into /opt/scoreboard and ``admin/``
+into the admin page's directory (#185). The manifest carries the HUB75 driver
 pin (from fetch-vendor.sh) so a board can refuse a release that needs a
 rebuilt ``rgbmatrix``, the bundle's sha256, and an ``image`` fingerprint of the
 scripts, units and apt packages the updater can't deliver (#284).
@@ -48,6 +48,9 @@ def build(version: str, out: Path, admin_dist: Path = ROOT / "frontend/dist") ->
             arcname="scoreboard",
             filter=lambda t: None if "__pycache__" in t.name else t,
         )
+        # The shipped sounds (#318); audio.default_directories() looks for them here.
+        for wav in sorted((ROOT / "assets/horns").glob("_*.wav")):
+            tar.add(wav, arcname=f"assets/horns/{wav.name}")
         if (admin_dist / "index.html").is_file():
             tar.add(admin_dist, arcname="admin")
     manifest = {

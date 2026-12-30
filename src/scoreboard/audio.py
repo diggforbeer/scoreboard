@@ -90,8 +90,12 @@ def default_directories(override: str = "") -> list[Path]:
     if env:
         dirs.append(Path(env))
     dirs.append(upload_directory())
+    here = Path(__file__).resolve()
+    # The in-app update bundle's copies (#318), unpacked beside the package in
+    # /opt/scoreboard: ahead of the image's, which only a reflash replaces.
+    dirs.append(here.parents[1] / "assets" / "horns")
     dirs.append(Path("/usr/share/scoreboard/horns"))
-    dirs.append(Path(__file__).resolve().parents[2] / "assets" / "horns")
+    dirs.append(here.parents[2] / "assets" / "horns")  # a repo checkout
     return dirs
 
 
@@ -119,6 +123,7 @@ class GoalHornPlayer:
         #: page; "" after a success or when the cause was just "disabled".
         self.last_error = ""
         self._warned_players: set[str] = set()
+        self._warned_missing: set[str] = set()
         #: The alert sound still playing, if any (#657): the one process ``stop()`` can end.
         self._alert_proc: Any = None
 
@@ -171,6 +176,14 @@ class GoalHornPlayer:
                         return candidate
         return None
 
+    def _missing(self, what: str) -> bool:
+        """An enabled sound has no file: warn once per sound, so it reaches the admin log."""
+        self.last_error = f"No {what} sound file was found"
+        if what not in self._warned_missing:
+            self._warned_missing.add(what)
+            log.warning("No %s sound file in %s", what, ", ".join(map(str, self.directories)))
+        return False
+
     def play(self) -> bool:
         """Launch the hockey primary horn. Never raises."""
         self.last_error = ""
@@ -178,8 +191,7 @@ class GoalHornPlayer:
             return False
         path = self.path_for()
         if path is None:
-            log.debug("No horn and no default available")
-            return False
+            return self._missing("goal horn")
         return self._launch(path)
 
     def play_football(self, kind: str, college: bool = False) -> bool:
@@ -189,8 +201,7 @@ class GoalHornPlayer:
             return False
         path = self.football_path(kind, college)
         if path is None:
-            log.warning("No football %s sound available", kind)
-            return False
+            return self._missing(f"football {kind}")
         return self._launch(path)
 
     def play_ding(self, force: bool = False) -> bool:
@@ -201,8 +212,7 @@ class GoalHornPlayer:
             return False
         path = self.ding_path()
         if path is None:
-            log.debug("No ding sound available")
-            return False
+            return self._missing("ding")
         return self._launch(path)
 
     def play_wah_wah(self, force: bool = False) -> bool:
@@ -213,8 +223,7 @@ class GoalHornPlayer:
             return False
         path = self.wah_wah_path()
         if path is None:
-            log.debug("No wah-wah sound available")
-            return False
+            return self._missing("wah-wah")
         return self._launch(path)
 
     def alert_path(self, sound: str) -> Path | None:
@@ -232,8 +241,7 @@ class GoalHornPlayer:
             return False
         path = self._find(DING_STEM) if sound == "ding" else self.alert_path(sound)
         if path is None:
-            log.debug("No sound available for alert sound %r", sound)
-            return False
+            return self._missing(f"alert {sound!r}")
         self.stop()
         return self._launch(path, track=True)
 
