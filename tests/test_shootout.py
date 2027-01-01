@@ -242,3 +242,67 @@ def test_shootout_snapshots(name, state, spec, update_snapshots):
     make_renderer().draw_shootout(c, so_game(state=state, shootout=data))
     assert not c.out_of_bounds
     check_snapshot(name, show(name, c), update_snapshots)
+
+
+def test_the_feeds_unnamed_saves_do_not_undo_a_goal(fake_backend, caplog):
+    """NSH-FLA 2027-01-01, replayed from the board's log, one line per fetch."""
+    order = ["NSH", "FLA"] * 5
+    names = ["Marchessault", "Lundell", "Forsberg", "Barkov", "Kerfoot"]
+    names += ["Reinhart", "Hoglander", "Tkachuk", "Stamkos", "Marchand"]
+
+    def feed(taken, goals, unnamed=()):
+        return Shootout(
+            tuple(
+                ShootoutAttempt(
+                    n,
+                    order[n - 1],
+                    n in goals and n not in unnamed,
+                    shooter="" if n in unnamed else names[n - 1],
+                    player_id=None if n in unnamed else n,
+                    result="goal" if n in goals and n not in unnamed else "save",
+                )
+                for n in range(1, taken + 1)
+            ),
+            away_goals=sum(1 for n in goals if n not in unnamed and order[n - 1] == "FLA"),
+            home_goals=sum(1 for n in goals if n not in unnamed and order[n - 1] == "NSH"),
+        )
+
+    client = FlowClient()
+    app = make_app(fake_backend, Clock(PUCK_DROP), client)
+    client.today = [game(9, "FLA", FAV, PUCK_DROP, "LIVE", home_score=3, away_score=3)]
+    app.refresh()
+
+    def send(shootout):
+        app._on_shootout(9, 0.0, False, shootout, None)
+        shown = app.shootouts[9][1]
+        return shown.results_for("FLA"), shown.results_for(FAV), shown
+
+    with caplog.at_level(logging.INFO, logger="scoreboard.app"):
+        send(feed(5, {4, 5}))
+        # Kerfoot's goal turns into a nameless save: still a goal.
+        _, nsh, shown = send(feed(5, {4, 5}, unnamed={5}))
+        assert nsh == (False, False, True)
+        assert (shown.away_goals, shown.home_goals) == (1, 1)
+        # Stamkos's shot arrives nameless: not taken yet, not a miss.
+        fla, nsh, shown = send(feed(9, {4, 5, 9}, unnamed={5, 9}))
+        assert (fla, nsh) == ((False, True, False, False), (False, False, True, False))
+        assert shown.state("FLA", FAV).kind == "sudden_death"
+        # Stamkos named, Kerfoot still nameless.
+        _, nsh, shown = send(feed(9, {4, 5, 9}, unnamed={5}))
+        assert nsh == (False, False, True, False, True)
+        assert (shown.away_goals, shown.home_goals) == (1, 2)
+        send(feed(9, {4, 5, 9}, unnamed={5}))
+
+    # The journal keeps what the feed sent, once per change.
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Shootout 9")]
+    assert len(lines) == 4
+    assert "5 NSH ? (?) save" in lines[-1]
+
+
+def test_an_unnamed_save_in_the_middle_of_a_first_sighting_stays_taken():
+    """A restart mid-glitch knows no better, and dropping it would shift the row."""
+    events = (
+        ShootoutAttempt(1, "NSH", False, result="save"),
+        ShootoutAttempt(2, "FLA", True, shooter="Barkov", player_id=4, result="goal"),
+    )
+    assert Shootout(events, 1, 0).settled(None, "FLA", "NSH").attempts == events
