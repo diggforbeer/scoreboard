@@ -620,6 +620,15 @@ class ShootoutAttempt:
     player_id: int | None = None
     result: str = ""
 
+    @property
+    def unnamed_save(self) -> bool:
+        """A "save" with nobody shooting it: the feed's placeholder, not a result.
+
+        Seen live (NSH-FLA 2027-01-01): a scored goal turned into one of these
+        for over two minutes, and a shot not yet settled arrived as one.
+        """
+        return self.result == "save" and not self.shooter and self.player_id is None
+
 
 #: Rounds each team shoots before sudden death.
 SHOOTOUT_ROUNDS = 3
@@ -659,6 +668,30 @@ class Shootout:
     @property
     def winner_decided(self) -> bool:
         return any(a.game_winner for a in self.attempts)
+
+    def settled(self, previous: Shootout | None, away: str, home: str) -> Shootout:
+        """This fetch with unnamed saves replaced by what we know.
+
+        A shot already seen with a shooter keeps that result. A new one at the
+        end of the list is not taken yet, so its cell stays pending. One with a
+        real attempt after it was taken, so it stays as sent. The tally is then
+        counted from the attempts, so it agrees with the cells.
+        """
+        if not any(a.unnamed_save for a in self.attempts):
+            return self
+        known = {
+            (a.sequence, a.team_abbrev): a
+            for a in (previous.attempts if previous is not None else ())
+            if not a.unnamed_save
+        }
+        attempts = [
+            known.get((a.sequence, a.team_abbrev), a) if a.unnamed_save else a
+            for a in self.attempts
+        ]
+        while attempts and attempts[-1].unnamed_save:
+            attempts.pop()
+        goals = {t: sum(a.scored for a in attempts if a.team_abbrev == t) for t in (away, home)}
+        return Shootout(tuple(attempts), goals[away], goals[home])
 
     def describe(self) -> str:
         """One line of the feed's attempts as sent, for the journal."""
