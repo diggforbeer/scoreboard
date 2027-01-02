@@ -545,6 +545,12 @@ deciding shot lands. Unknown `result` values are drawn as misses and logged.
 Past 8 columns (sudden death) the latest attempts scroll in. Not verified
 against a live sudden-death payload.
 
+**The feed can take a result back for minutes** (seen NSH-FLA 2027-01-01: a scored goal became a
+"save" with no shooter or player id for over two minutes, and an unsettled shot arrived the same way).
+`Shootout.settled()` (applied in `_on_shootout`, after the raw line is logged) keeps the named result for
+such an entry, leaves a new trailing one pending, and counts the tally from the attempts. An overturned
+goal that keeps its shooter goes through as sent.
+
 The headline score stays tied through a shootout and only moves when it is
 decided, so `_detect_goals` sees the favourite's win as a "goal". The horn
 still plays (and still respects the button mute), but

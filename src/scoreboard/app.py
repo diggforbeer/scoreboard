@@ -509,6 +509,9 @@ class ScoreboardApp:
         #: None for attempts already there at our first sighting}, so a
         #: restart mid-shootout doesn't replay every cell (#259).
         self._shootout_seen: dict[int, dict[int, float | None]] = {}
+        #: game id -> the last fetch exactly as sent, so the journal logs the
+        #: feed's changes and not our corrections of it.
+        self._shootout_sent: dict[int, Shootout] = {}
         #: Whether the last shootout frame had a cell mid-animation, which
         #: speeds the loop up the way a moving holiday sprite does.
         self._shootout_animating = False
@@ -1713,6 +1716,7 @@ class ScoreboardApp:
         self.situations = {}
         self.shootouts = {}
         self._shootout_seen = {}
+        self._shootout_sent = {}
         self.last_success = None
         self.last_success_at = None
         self.last_error = None
@@ -4380,6 +4384,7 @@ class ScoreboardApp:
             if game_id not in current:
                 del self.shootouts[game_id]
                 self._shown_shootouts.pop(game_id, None)
+                self._shootout_sent.pop(game_id, None)
         for game_id in list(self._shootout_seen):
             if game_id not in current:
                 del self._shootout_seen[game_id]
@@ -4409,11 +4414,16 @@ class ScoreboardApp:
             self.shootouts[game_id] = (fetched_at, previous[1], previous[2])
             return
         previous = self.shootouts.get(game_id, (None, None, False))[1]
-        if shootout is not None and shootout != previous:
+        if shootout is not None and shootout != self._shootout_sent.get(game_id):
             # Logged as fetched, before any broadcast delay: the feed has listed
             # attempts that never happened (NSH-TBL 2026-12-29), and only this
             # line can say what it sent.
             log.info("Shootout %s: %s", game_id, shootout.describe())
+        if shootout is not None:
+            self._shootout_sent[game_id] = shootout
+            game = next((g for g in self._api_games() if g.id == game_id), None)
+            if game is not None:
+                shootout = shootout.settled(previous, game.away.abbrev, game.home.abbrev)
         self.shootouts[game_id] = (fetched_at, shootout, is_final)
         self._submit(("shootout", game_id), lambda i=game_id, s=shootout: self._show_shootout(i, s))
 
