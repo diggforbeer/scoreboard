@@ -37,7 +37,7 @@ part = "all";  // "all" (preview), "left", "right"
 // Raised text on the inside of the back wall in the Pi half: the repo and
 // the case revision, plus the board variant. Bump case_version with every
 // change to the design so a printed case can be matched to its source.
-case_version = "3.17";
+case_version = "3.18";
 repo_label   = "github.com/diggforbeer/scoreboard";
 label_size   = 5;     // text height, mm -- bold strokes ~0.8mm+, printable with a 0.4mm nozzle
 label_raise  = 0.8;   // how far the text stands off the wall
@@ -88,11 +88,13 @@ pi_hole_dy      = 49;
 pi_hole_inset_x = 3.5;
 pi_hole_inset_y = 3.5;
 pi_hole_d       = 2.7; // M2.5
-pi_standoff_h   = 6;
-pi_standoff_d   = 6;   // top diameter, where the board sits
+pi_standoff_h   = 12;  // was 6 (v3.17); the port openings and button follow it (see pi_lift)
+pi_standoff_h_ref = 6;  // the height button_y/button_z below were laid out for
+pi_lift = pi_standoff_h - pi_standoff_h_ref;  // how far the board has been raised since
+pi_standoff_d   = 9;   // top diameter, where the board sits (was 6)
 // Standoffs taper out to a wide base (a cone, like a pyramid) so they
 // don't snap off at the back wall.
-pi_standoff_base_d = 10;
+pi_standoff_base_d = 16;  // was 10 (v3.17): wider so they do not snap off
 pi_pcb_t        = 1.4;
 pi_port_gap     = 0.5; // board edge to the inside of its end wall
 pi_floor_gap    = 5;   // board's bottom edge above the floor -- the 3.5mm audio
@@ -159,12 +161,12 @@ sensor_grille_gap = 4;  // mm between the grille's edge and the rails
 // 7mm momentary push button (#50) -- on the Pi's wall, above the Pi AS MOUNTED.
 // With the Pi on the left that is toward y=0 (the real top), the 5mm strip
 // above the board, so the hole sits well forward in z, clear of the tallest
-// port opening (they top out at z~27) and of the board; the matching bottom
+// port opening (they top out at z~27 + pi_lift) and of the board; the matching bottom
 // magnet pads are over the Pi and have none. With the Pi on the right the case
 // is not turned over, so it stays above the faceplate at y=71, near the back wall.
 button_hole_d = 7;
 button_y      = pi_on_left ? 8 : 71;
-button_z      = pi_on_left ? 33 : 12;
+button_z      = (pi_on_left ? 33 : 12) + pi_lift;  // rises with the board, like the port openings
 
 // Finger notch: a half-circle scooped out of the front edge of each side
 // wall, so you can get a fingertip on the panel's edge to pull it off the
